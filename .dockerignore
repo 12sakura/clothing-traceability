@@ -3,7 +3,7 @@ dist
 .git
 .env
 backups
-uploads
+/uploads
 deploy/certbot/conf
 deploy/certbot/www
 *.log

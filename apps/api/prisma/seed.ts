@@ -1,4 +1,4 @@
-import { PrismaClient, UserRole, BrandStatus, CodeKind, CodeStatus, AppealStatus, LogisticsType } from '@prisma/client';
+import { PrismaClient, UserRole, BrandStatus, CodeKind, CodeStatus, AppealStatus, LogisticsType, ApplicationStatus } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import * as crypto from 'crypto';
 

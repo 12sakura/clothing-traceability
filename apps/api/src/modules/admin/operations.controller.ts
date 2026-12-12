@@ -402,7 +402,7 @@ export class OperationsController {
       action: 'UPDATE_BRAND_SETTINGS',
       entity: 'Brand',
       entityId: user.brandId,
-      detail: Object.keys(data),
+      detail: { fields: Object.keys(data) },
       ip: extractClientIp(req),
     });
     return updated;

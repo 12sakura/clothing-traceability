@@ -39,7 +39,7 @@ services:
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
       API_PORT: 3000
       UPLOAD_DIR: /app/uploads
-      ENABLE_SWAGGER: "true"
+      ENABLE_SWAGGER: "false"
     volumes:
       - uploads_data:/app/uploads
 
@@ -52,7 +52,7 @@ services:
     depends_on:
       - api
     ports:
-      - "${WEB_PORT:-8080}:80"
+      - "127.0.0.1:8088:80"
 
 volumes:
   pg_data:
