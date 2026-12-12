@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 540" fill="none">
+  <rect width="400" height="540" fill="#eef0f2"/>
+  <rect x="20" y="20" width="360" height="500" stroke="#cdd2d9" stroke-width="1"/>
+  <path d="M150 116 L200 136 L250 116 L312 164 L292 260 L264 252 L262 424 L138 424 L136 252 L108 260 L88 164 Z" fill="#ffffff" stroke="#242a30" stroke-width="2"/>
+  <path d="M156 118 L200 162 L244 118" stroke="#242a30" stroke-width="2" fill="none"/>
+  <line x1="200" y1="162" x2="200" y2="424" stroke="#d5dbe1" stroke-width="1.5"/>
+  <rect x="220" y="210" width="32" height="36" stroke="#c2c8cf" stroke-width="1.5"/>
+  <text x="200" y="488" text-anchor="middle" font-family="serif" font-size="13" fill="#545c66" letter-spacing="3">POPLIN SHIRT · 2402</text>
+</svg>

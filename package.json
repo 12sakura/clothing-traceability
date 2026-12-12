@@ -1,0 +1,21 @@
+{
+  "name": "clothing-traceability-platform",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/shared",
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev --workspace=@trace/api",
+    "dev:web": "npm run dev --workspace=@trace/web",
+    "build": "npm run build --workspace=@trace/shared && npm run build --workspace=@trace/api && npm run build --workspace=@trace/web",
+    "build:shared": "npm run build --workspace=@trace/shared",
+    "build:api": "npm run build --workspace=@trace/api",
+    "build:web": "npm run build --workspace=@trace/web",
+    "prisma:generate": "npm run prisma:generate --workspace=@trace/api",
+    "prisma:migrate": "npm run prisma:migrate --workspace=@trace/api",
+    "prisma:seed": "npm run prisma:seed --workspace=@trace/api"
+  }
+}

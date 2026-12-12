@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 540" fill="none">
+  <rect width="400" height="540" fill="#edeae4"/>
+  <rect x="20" y="20" width="360" height="500" stroke="#cfc8bc" stroke-width="1"/>
+  <path d="M154 120 Q200 156 246 120 L310 168 L288 300 L264 294 L262 426 L138 426 L136 294 L112 300 L90 168 Z" fill="#c7b8a3" stroke="#5a5043" stroke-width="2"/>
+  <path d="M154 120 Q200 156 246 120" stroke="#5a5043" stroke-width="3" fill="none"/>
+  <rect x="138" y="408" width="124" height="18" fill="#b7a68e"/>
+  <text x="200" y="488" text-anchor="middle" font-family="serif" font-size="13" fill="#5a5043" letter-spacing="3">CASHMERE KNIT · 2403</text>
+</svg>

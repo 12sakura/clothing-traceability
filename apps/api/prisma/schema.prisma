@@ -1,0 +1,486 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  PLATFORM_ADMIN
+  PLATFORM_OPS
+  BRAND_ADMIN
+  BRAND_QA
+  BRAND_WAREHOUSE
+  BRAND_SUPPORT
+  BRAND_VIEWER
+  DEALER_USER
+}
+
+enum BrandStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum ApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum CodeKind {
+  ITEM
+  CARTON
+}
+
+enum CodeStatus {
+  UNACTIVATED
+  ACTIVE
+  FROZEN
+  VOID
+}
+
+enum CodeJobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum LogisticsType {
+  INBOUND
+  OUTBOUND
+  RECEIVE
+  RETURN
+}
+
+enum AppealStatus {
+  PENDING
+  PROCESSING
+  RESOLVED
+}
+
+model PlatformSetting {
+  id           String   @id @default("default")
+  platformName String   @default("衣迹服装溯源平台")
+  englishName  String   @default("YIJITRACE PLATFORM")
+  logoUrl      String?
+  agreement    String   @default("欢迎入驻服装溯源平台。品牌方须确保提交的产品档案、生产批次与检测报告真实有效。")
+  announcement String?
+  updatedAt    DateTime @updatedAt
+}
+
+model PlatformPlan {
+  id            String   @id @default(cuid())
+  code          String   @unique
+  name          String
+  description   String?
+  maxCodes      Int      @default(100000)
+  maxUsers      Int      @default(10)
+  maxStorageMb  Int      @default(1024)
+  pricePerYear  Int      @default(0)
+  isDefault     Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  brands        Brand[]
+}
+
+model Brand {
+  id           String      @id @default(cuid())
+  slug         String      @unique
+  name         String
+  englishName  String?
+  codePrefix   String      @unique
+  logoUrl      String?
+  description  String?
+  servicePhone String?
+  website      String?
+  theme        String      @default("atelier")
+  status       BrandStatus @default(ACTIVE)
+  planId       String?
+  plan         PlatformPlan? @relation(fields: [planId], references: [id])
+  quotaCodes   Int         @default(100000)
+  quotaUsers   Int         @default(10)
+  expiresAt    DateTime?
+  riskConfig   Json?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  users           User[]
+  products        Product[]
+  factories       Factory[]
+  batches         Batch[]
+  dealers         Dealer[]
+  reports         Report[]
+  codeJobs        CodeJob[]
+  codes           TraceCode[]
+  scans           ScanLog[]
+  logisticsEvents LogisticsEvent[]
+  appeals         Appeal[]
+  apiKeys         ApiKey[]
+  auditLogs       AuditLog[]
+}
+
+model BrandApplication {
+  id             String            @id @default(cuid())
+  brandName      String
+  englishName    String?
+  desiredSlug    String
+  desiredPrefix  String
+  contactName    String
+  contactPhone   String
+  contactEmail   String?
+  licenseUrl     String?
+  trademarkUrl   String?
+  intro          String?
+  status         ApplicationStatus @default(PENDING)
+  reviewNote     String?
+  reviewedById   String?
+  reviewedAt     DateTime?
+  createdBrandId String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@index([status, createdAt])
+}
+
+model User {
+  id             String    @id @default(cuid())
+  username       String    @unique
+  passwordHash   String
+  displayName    String
+  email          String?
+  phone          String?
+  role           UserRole
+  brandId        String?
+  brand          Brand?    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  dealerId       String?
+  dealer         Dealer?   @relation(fields: [dealerId], references: [id], onDelete: SetNull)
+  isActive       Boolean   @default(true)
+  failedLogins   Int       @default(0)
+  lockedUntil    DateTime?
+  lastLoginAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  refreshTokens   RefreshToken[]
+  auditLogs       AuditLog[]
+  assignedAppeals Appeal[]         @relation("AppealAssignee")
+  logisticsEvents LogisticsEvent[]
+  codeJobs        CodeJob[]
+
+  @@index([brandId])
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model ApiKey {
+  id         String    @id @default(cuid())
+  brandId    String
+  brand      Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  name       String
+  keyPrefix  String
+  keyHash    String    @unique
+  isActive   Boolean   @default(true)
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([brandId])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  brandId    String?
+  brand      Brand?   @relation(fields: [brandId], references: [id], onDelete: SetNull)
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action     String
+  entity     String
+  entityId   String?
+  detail     Json?
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  @@index([brandId, createdAt])
+  @@index([createdAt])
+}
+
+model Product {
+  id           String       @id @default(cuid())
+  brandId      String
+  brand        Brand        @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  name         String
+  styleNo      String
+  category     String
+  fabric       String
+  lining       String?
+  execStandard String?
+  safety       String?
+  colors       String?
+  sizes        String?
+  care         String?
+  image        String?
+  images       Json?
+  isArchived   Boolean      @default(false)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  skus    ProductSku[]
+  batches Batch[]
+  codes   TraceCode[]
+
+  @@unique([brandId, styleNo])
+  @@index([brandId])
+}
+
+model ProductSku {
+  id        String   @id @default(cuid())
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  skuCode   String
+  color     String
+  size      String
+  barcode   String?
+  createdAt DateTime @default(now())
+
+  @@unique([productId, skuCode])
+}
+
+model Factory {
+  id        String   @id @default(cuid())
+  brandId   String
+  brand     Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  code      String
+  name      String
+  location  String?
+  contact   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  batches Batch[]
+
+  @@unique([brandId, code])
+  @@index([brandId])
+}
+
+model Batch {
+  id                String        @id @default(cuid())
+  brandId           String
+  brand             Brand         @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  code              String
+  productId         String
+  product           Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  factoryId         String?
+  factoryRef        Factory?      @relation(fields: [factoryId], references: [id], onDelete: SetNull)
+  factory           String
+  factoryCode       String?
+  producedAt        DateTime?
+  quantity          Int?
+  authorizedRegions String[]      @default([])
+  note              String?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  processes ProcessStep[]
+  reports   Report[]
+  codes     TraceCode[]
+  codeJobs  CodeJob[]
+
+  @@unique([brandId, code])
+  @@index([brandId])
+  @@index([productId])
+}
+
+model ProcessStep {
+  id        String   @id @default(cuid())
+  batchId   String
+  batch     Batch    @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  stage     String
+  at        DateTime
+  location  String?
+  operator  String?
+  note      String?
+  photoUrl  String?
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([batchId, at])
+}
+
+model Dealer {
+  id        String   @id @default(cuid())
+  brandId   String
+  brand     Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  name      String
+  level     String
+  regions   String[] @default([])
+  address   String?
+  since     DateTime?
+  contact   String?
+  parentId  String?
+  parent    Dealer?  @relation("DealerTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children  Dealer[] @relation("DealerTree")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users           User[]
+  codes           TraceCode[]
+  logisticsEvents LogisticsEvent[]
+
+  @@index([brandId])
+}
+
+model Report {
+  id         String    @id @default(cuid())
+  brandId    String
+  brand      Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  batchId    String
+  batch      Batch     @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  title      String
+  lab        String
+  standard   String?
+  conclusion String
+  issuedAt   DateTime?
+  expiresAt  DateTime?
+  summary    String?
+  fileUrl    String?
+  items      Json      @default("[]")
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([brandId])
+  @@index([batchId])
+}
+
+model CodeJob {
+  id           String        @id @default(cuid())
+  brandId      String
+  brand        Brand         @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  batchId      String
+  batch        Batch         @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  kind         CodeKind
+  quantity     Int
+  withPin      Boolean       @default(true)
+  status       CodeJobStatus @default(PENDING)
+  createdCount Int           @default(0)
+  exportUrl    String?
+  errorMsg     String?
+  createdById  String?
+  createdBy    User?         @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt    DateTime      @default(now())
+  completedAt  DateTime?
+
+  codes TraceCode[]
+
+  @@index([brandId, createdAt])
+}
+
+model TraceCode {
+  id            String     @id @default(cuid())
+  brandId       String
+  brand         Brand      @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  code          String     @unique
+  kind          CodeKind   @default(ITEM)
+  status        CodeStatus @default(UNACTIVATED)
+  productId     String
+  product       Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  batchId       String
+  batch         Batch      @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  jobId         String?
+  job           CodeJob?   @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  parentCode    String?
+  dealerId      String?
+  dealer        Dealer?    @relation(fields: [dealerId], references: [id], onDelete: SetNull)
+  verifyPinHash String?
+  pinHint       String?
+  pinFailCount  Int        @default(0)
+  activatedAt   DateTime?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  scans           ScanLog[]
+  logisticsEvents LogisticsEvent[]
+
+  @@index([brandId, batchId])
+  @@index([brandId, status])
+  @@index([parentCode])
+  @@index([dealerId])
+}
+
+model LogisticsEvent {
+  id           String        @id @default(cuid())
+  brandId      String
+  brand        Brand         @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  codeId       String
+  traceCode    TraceCode     @relation(fields: [codeId], references: [id], onDelete: Cascade)
+  code         String
+  type         LogisticsType
+  fromLocation String?
+  toLocation   String?
+  dealerId     String?
+  dealer       Dealer?       @relation(fields: [dealerId], references: [id], onDelete: SetNull)
+  operatorId   String?
+  operator     User?         @relation(fields: [operatorId], references: [id], onDelete: SetNull)
+  operatorName String?
+  note         String?
+  at           DateTime      @default(now())
+
+  @@index([brandId, at])
+  @@index([code])
+}
+
+model ScanLog {
+  id            String     @id @default(cuid())
+  brandId       String?
+  brand         Brand?     @relation(fields: [brandId], references: [id], onDelete: SetNull)
+  codeId        String?
+  traceCode     TraceCode? @relation(fields: [codeId], references: [id], onDelete: SetNull)
+  code          String
+  at            DateTime   @default(now())
+  ip            String?
+  province      String?
+  city          String?
+  lat           Float?
+  lng           Float?
+  ua            String?
+  source        String     @default("web")
+  result        String
+  isCrossRegion Boolean    @default(false)
+  riskFlags     String[]   @default([])
+
+  @@index([brandId, at])
+  @@index([code, at])
+  @@index([brandId, isCrossRegion])
+}
+
+model Appeal {
+  id         String       @id @default(cuid())
+  brandId    String?
+  brand      Brand?       @relation(fields: [brandId], references: [id], onDelete: SetNull)
+  code       String
+  type       String
+  contact    String
+  message    String
+  images     String[]     @default([])
+  status     AppealStatus @default(PENDING)
+  assigneeId String?
+  assignee   User?        @relation("AppealAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  reply      String?
+  resolvedAt DateTime?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  @@index([brandId, status, createdAt])
+  @@index([code])
+}

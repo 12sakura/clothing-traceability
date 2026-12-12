@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 540" fill="none">
+  <rect width="400" height="540" fill="#e7e9ec"/>
+  <rect x="20" y="20" width="360" height="500" stroke="#c8cdd4" stroke-width="1"/>
+  <path d="M142 110 L200 132 L258 110 L315 162 L288 265 L268 258 L272 440 L128 440 L132 258 L112 265 L85 162 Z" fill="#2b323c" stroke="#101316" stroke-width="2"/>
+  <path d="M168 122 L200 205 L232 122" stroke="#cdb891" stroke-width="2" fill="none"/>
+  <line x1="200" y1="205" x2="200" y2="440" stroke="#444d59" stroke-width="1.5"/>
+  <circle cx="186" cy="242" r="4" fill="#cdb891"/>
+  <circle cx="186" cy="296" r="4" fill="#cdb891"/>
+  <circle cx="214" cy="242" r="4" fill="#cdb891"/>
+  <circle cx="214" cy="296" r="4" fill="#cdb891"/>
+  <text x="200" y="488" text-anchor="middle" font-family="serif" font-size="13" fill="#545c66" letter-spacing="3">WOOL COAT · 2401</text>
+</svg>

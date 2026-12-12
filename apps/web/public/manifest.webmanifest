@@ -1,0 +1,17 @@
+{
+  "name": "衣迹 · 服装溯源平台",
+  "short_name": "衣迹溯源",
+  "description": "多品牌服装一物一码防伪溯源与仓储扫码作业",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#eceef0",
+  "theme_color": "#0d1013",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='32' fill='%23101316'/%3E%3Ctext x='96' y='128' font-size='96' text-anchor='middle' fill='%23cdb891' font-family='serif'%3E%E8%BF%B9%3C/text%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml"
+    }
+  ]
+}
