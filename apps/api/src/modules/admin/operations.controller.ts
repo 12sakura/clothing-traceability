@@ -16,12 +16,11 @@ import {
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AppealStatus, CodeStatus, LogisticsType, UserRole } from '@prisma/client';
 import { Response } from 'express';
-import * as bcrypt from 'bcryptjs';
 import * as crypto from 'crypto';
 import { normalizeCode } from '@trace/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AuditService } from '../../common/audit/audit.service';
-import { BrandScopeGuard, JwtAuthGuard, RolesGuard } from '../../common/auth/auth.guards';
+import { CASE_ROLES, STAFF_ROLES, BrandScopeGuard, JwtAuthGuard, RolesGuard } from '../../common/auth/auth.guards';
 import { AuthUser, CurrentUser, extractClientIp, Roles } from '../../common/auth/auth.decorators';
 
 @ApiTags('Admin Operations')
@@ -80,6 +79,9 @@ export class OperationsController {
       ? await this.prisma.dealer.findFirst({ where: { id: dealerId, brandId: user.brandId! } })
       : null;
 
+    if (dealerId && !dealer) throw new BadRequestException('经销商不属于当前品牌');
+    if (user.role === UserRole.DEALER_USER && (!dealer || !['RECEIVE', 'RETURN'].includes(body.type)))
+      throw new BadRequestException('经销商仅可登记本店收货和退货');
     const foundCodes = await this.prisma.traceCode.findMany({
       where: { brandId: user.brandId!, code: { in: normalized } },
     });
@@ -97,6 +99,9 @@ export class OperationsController {
     const targets = Array.from(uniqueMap.values());
     if (!targets.length) throw new NotFoundException('未找到属于本品牌的溯源码');
 
+    if (foundCodes.length !== normalized.length ||
+      (user.role === UserRole.DEALER_USER && targets.some(c => c.dealerId !== dealerId)))
+      throw new BadRequestException('存在不属于当前品牌或门店的码，未提交本批作业');
     await this.prisma.logisticsEvent.createMany({
       data: targets.map((c) => ({
         brandId: user.brandId!,
@@ -151,6 +156,7 @@ export class OperationsController {
 
   // ==================== SCANS ====================
   @Get('admin/scans')
+  @Roles(...STAFF_ROLES)
   async listScans(
     @CurrentUser() user: AuthUser,
     @Query('q') q?: string,
@@ -181,6 +187,7 @@ export class OperationsController {
   }
 
   @Get('admin/scans/export')
+  @Roles(...CASE_ROLES)
   async exportScans(@CurrentUser() user: AuthUser, @Res() res: Response) {
     const items = await this.prisma.scanLog.findMany({
       where: { brandId: user.brandId! },
@@ -201,6 +208,7 @@ export class OperationsController {
 
   // ==================== APPEALS ====================
   @Get('admin/appeals')
+  @Roles(...CASE_ROLES)
   listAppeals(@CurrentUser() user: AuthUser, @Query('status') status?: AppealStatus) {
     const where: any = { brandId: user.brandId! };
     if (status) where.status = status;
@@ -225,6 +233,7 @@ export class OperationsController {
       throw new BadRequestException('标记为已处理时请填写回复内容');
     }
 
+    if (body.assigneeId && body.assigneeId !== user.id) throw new BadRequestException('仅可由当前账号处理');
     const updated = await this.prisma.appeal.update({
       where: { id },
       data: {
@@ -246,80 +255,7 @@ export class OperationsController {
     return updated;
   }
 
-  // ==================== USERS & API KEYS ====================
-  @Get('admin/users')
-  @Roles(UserRole.BRAND_ADMIN)
-  listUsers(@CurrentUser() user: AuthUser) {
-    return this.prisma.user.findMany({
-      where: { brandId: user.brandId! },
-      orderBy: { createdAt: 'desc' },
-      select: {
-        id: true,
-        username: true,
-        displayName: true,
-        email: true,
-        phone: true,
-        role: true,
-        dealerId: true,
-        dealer: { select: { name: true } },
-        isActive: true,
-        lastLoginAt: true,
-        createdAt: true,
-      },
-    });
-  }
-
-  @Post('admin/users')
-  @Roles(UserRole.BRAND_ADMIN)
-  async createUser(@Body() body: any, @CurrentUser() user: AuthUser) {
-    const allowed: UserRole[] = [
-      UserRole.BRAND_ADMIN,
-      UserRole.BRAND_QA,
-      UserRole.BRAND_WAREHOUSE,
-      UserRole.BRAND_SUPPORT,
-      UserRole.BRAND_VIEWER,
-      UserRole.DEALER_USER,
-    ];
-    if (!allowed.includes(body.role)) throw new BadRequestException('不支持的角色类型');
-    const [brand, count] = await Promise.all([
-      this.prisma.brand.findUnique({ where: { id: user.brandId! } }),
-      this.prisma.user.count({ where: { brandId: user.brandId! } }),
-    ]);
-    if (brand && count >= brand.quotaUsers) {
-      throw new BadRequestException(`已达到品牌账号上限（${brand.quotaUsers} 个）`);
-    }
-    return this.prisma.user.create({
-      data: {
-        username: String(body.username).trim(),
-        passwordHash: await bcrypt.hash(String(body.password || 'Brand@2024'), 10),
-        displayName: String(body.displayName || body.username).trim(),
-        email: body.email?.trim() || null,
-        phone: body.phone?.trim() || null,
-        role: body.role,
-        brandId: user.brandId!,
-        dealerId: body.role === UserRole.DEALER_USER ? body.dealerId || null : null,
-      },
-      select: { id: true, username: true, displayName: true, role: true, isActive: true },
-    });
-  }
-
-  @Patch('admin/users/:id')
-  @Roles(UserRole.BRAND_ADMIN)
-  async updateUser(@Param('id') id: string, @Body() body: any, @CurrentUser() user: AuthUser) {
-    const existing = await this.prisma.user.findFirst({ where: { id, brandId: user.brandId! } });
-    if (!existing) throw new NotFoundException('用户不存在');
-    const data: any = {};
-    if (body.displayName !== undefined) data.displayName = String(body.displayName).trim();
-    if (body.isActive !== undefined) data.isActive = !!body.isActive;
-    if (body.role !== undefined) data.role = body.role;
-    if (body.password) data.passwordHash = await bcrypt.hash(String(body.password), 10);
-    return this.prisma.user.update({
-      where: { id },
-      data,
-      select: { id: true, username: true, displayName: true, role: true, isActive: true },
-    });
-  }
-
+  // ==================== API KEYS ====================
   @Get('admin/api-keys')
   @Roles(UserRole.BRAND_ADMIN)
   listApiKeys(@CurrentUser() user: AuthUser) {
@@ -356,6 +292,7 @@ export class OperationsController {
 
   // ==================== SETTINGS & AUDIT & EXPORT ====================
   @Get('admin/settings')
+  @Roles(UserRole.BRAND_ADMIN)
   async getSettings(@CurrentUser() user: AuthUser) {
     const [brand, counts] = await Promise.all([
       this.prisma.brand.findUnique({

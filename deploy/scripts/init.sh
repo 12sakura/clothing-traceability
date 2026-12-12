@@ -21,7 +21,4 @@ docker run --rm -p 80:80 \
 echo "==> 2. 构建并启动全套服务..."
 docker compose --env-file ../.env up -d --build
 
-echo "==> 3. 初始化示例种子数据（幂等）..."
-docker compose --env-file ../.env exec api npx ts-node apps/api/prisma/seed.ts || true
-
 echo "==> 部署完成！访问 https://${DOMAIN}"

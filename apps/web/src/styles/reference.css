@@ -1,4 +1,4 @@
-﻿  <style data-od-inline-asset="styles.css">/* ==========================================================================
+﻿/* ==========================================================================
    澄织服饰 · 成衣溯源
    Design direction: 时装档案 · 数字护照（移动优先）
    墨黑 / 骨白 / 深松绿 / 黄铜，衬线大字标题，纸感与发丝线。
@@ -254,6 +254,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 /* ---------- forms ---------- */
 .field { display: grid; gap: 7px; }
 .field > label,
+label.field,
 .field-label {
   font-size: 12.5px;
   font-weight: 600;

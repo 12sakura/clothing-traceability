@@ -87,6 +87,9 @@ model PlatformPlan {
 }
 
 model Brand {
+  isSelfOperated Boolean @default(false)
+  unlimitedCodes Boolean @default(false)
+  memberships BrandMembership[]
   id           String      @id @default(cuid())
   slug         String      @unique
   name         String
@@ -146,6 +149,7 @@ model BrandApplication {
 }
 
 model User {
+  memberships BrandMembership[]
   id             String    @id @default(cuid())
   username       String    @unique
   passwordHash   String
@@ -170,6 +174,21 @@ model User {
   logisticsEvents LogisticsEvent[]
   codeJobs        CodeJob[]
 
+  @@index([brandId])
+}
+
+// Additional workspaces. User.brandId/role remain the primary grant for existing accounts.
+model BrandMembership {
+  userId    String
+  brandId   String
+  role      UserRole
+  dealerId  String?
+  user      User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  brand     Brand  @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  dealer    Dealer? @relation(fields: [dealerId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+
+  @@id([userId, brandId])
   @@index([brandId])
 }
 
@@ -319,6 +338,7 @@ model ProcessStep {
 }
 
 model Dealer {
+  memberships BrandMembership[]
   id        String   @id @default(cuid())
   brandId   String
   brand     Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)

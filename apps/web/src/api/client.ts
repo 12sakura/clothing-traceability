@@ -1,3 +1,30 @@
+const SCOPE_KEY = 'trace_brand_session';
+export type Scope = { account: string; brandId: string; token?: string };
+let active: Scope | null = null;
+
+export function storedScope(account: string): Scope | null {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(SCOPE_KEY) || 'null');
+    return value?.account === account ? value : null;
+  } catch { return null; }
+}
+
+export function selectScope(next: Scope | null) {
+  active = next;
+  if (next) sessionStorage.setItem(SCOPE_KEY, JSON.stringify(next));
+  else sessionStorage.removeItem(SCOPE_KEY);
+}
+
+function businessScope(path: string) {
+  return /^\/(?:api\/)?(?:admin|ops)\//.test(path) ? active : null;
+}
+
+function endDelegation() {
+  selectScope(null);
+  location.replace('/platform/dashboard');
+  throw new Error('代管已结束，请重新选择品牌');
+}
+
 const ACCESS_KEY = 'trace_access_token';
 const REFRESH_KEY = 'trace_refresh_token';
 
@@ -15,6 +42,7 @@ export function setTokens(accessToken: string, refreshToken: string) {
 }
 
 export function clearTokens() {
+  selectScope(null);
   localStorage.removeItem(ACCESS_KEY);
   localStorage.removeItem(REFRESH_KEY);
 }
@@ -50,6 +78,7 @@ async function tryRefresh(): Promise<boolean> {
 export async function apiFetch<T = any>(
   path: string,
   options: RequestInit & { skipAuth?: boolean } = {},
+  target?: Scope,
 ): Promise<T> {
   const headers: Record<string, string> = {
     ...((options.headers as Record<string, string>) || {}),
@@ -57,8 +86,10 @@ export async function apiFetch<T = any>(
   if (!(options.body instanceof FormData) && !headers['Content-Type']) {
     headers['Content-Type'] = 'application/json';
   }
+  const scope = target ?? businessScope(path);
   if (!options.skipAuth) {
-    const token = getAccessToken();
+    if (scope) headers['X-Brand-Id'] = scope.brandId;
+    const token = scope?.token || getAccessToken();
     if (token) headers['Authorization'] = `Bearer ${token}`;
   }
 
@@ -67,6 +98,10 @@ export async function apiFetch<T = any>(
     headers,
   });
 
+  if (res.status === 401 && scope?.token) {
+    if (scope === active) endDelegation();
+    throw new Error('该品牌的代管授权已过期，请重新选择品牌');
+  }
   if (res.status === 401 && !options.skipAuth && getRefreshToken()) {
     const ok = await tryRefresh();
     if (ok) {
@@ -102,10 +137,11 @@ export async function uploadFile(file: File): Promise<{ url: string; originalNam
   return apiFetch('/uploads', { method: 'POST', body: fd });
 }
 
-export async function downloadWithAuth(path: string, filename: string) {
-  const token = getAccessToken();
+export async function downloadWithAuth(path: string, filename: string, target?: Scope) {
+  const scope = target ?? businessScope(path);
+  const token = scope?.token || getAccessToken();
   const res = await fetch(path.startsWith('/api') ? path : `/api${path}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(scope ? { "X-Brand-Id": scope.brandId } : {}) },
   });
   if (!res.ok) throw new Error('下载失败');
   const blob = await res.blob();

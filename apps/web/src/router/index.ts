@@ -1,8 +1,9 @@
-import { createRouter, createWebHistory } from 'vue-router';
+import { allowed, home } from './workspace';
+import { createRouter, createWebHistory, createMemoryHistory } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 
 const router = createRouter({
-  history: createWebHistory(),
+  history: import.meta.env.SSR ? createMemoryHistory() : createWebHistory(),
   scrollBehavior() {
     return { top: 0 };
   },
@@ -14,18 +15,15 @@ const router = createRouter({
     { path: '/login', name: 'login', component: () => import('@/views/auth/LoginView.vue') },
 
     {
-      path: '/ops',
-      name: 'ops',
-      meta: { requiresAuth: true, requiresBrand: true },
-      component: () => import('@/views/ops/OpsScanView.vue'),
-    },
-
-    {
       path: '/admin',
-      meta: { requiresAuth: true, requiresBrand: true },
+      meta: { requiresAuth: true },
       component: () => import('@/layouts/AdminLayout.vue'),
       redirect: '/admin/dashboard',
       children: [
+        { path: '/ops', name: 'ops', component: () => import('@/views/ops/OpsScanView.vue') },
+        { path: 'store', component: () => import('@/views/admin/StoreView.vue') },
+        { path: 'logistics', component: () => import('@/views/admin/ScansView.vue') },
+        { path: 'risks', component: () => import('@/views/admin/ScansView.vue') },
         { path: 'dashboard', component: () => import('@/views/admin/DashboardView.vue') },
         { path: 'products', component: () => import('@/views/admin/ProductsView.vue') },
         { path: 'batches', component: () => import('@/views/admin/BatchesView.vue') },
@@ -35,19 +33,12 @@ const router = createRouter({
         { path: 'reports', component: () => import('@/views/admin/ReportsView.vue') },
         { path: 'appeals', component: () => import('@/views/admin/AppealsView.vue') },
         { path: 'settings', component: () => import('@/views/admin/SettingsView.vue') },
-      ],
-    },
-
-    {
-      path: '/platform',
-      meta: { requiresAuth: true, requiresPlatform: true },
-      component: () => import('@/layouts/PlatformLayout.vue'),
-      redirect: '/platform/dashboard',
-      children: [
-        { path: 'dashboard', component: () => import('@/views/platform/PlatformDashboardView.vue') },
-        { path: 'brands', component: () => import('@/views/platform/PlatformBrandsView.vue') },
-        { path: 'applications', component: () => import('@/views/platform/PlatformApplicationsView.vue') },
-        { path: 'settings', component: () => import('@/views/platform/PlatformSettingsView.vue') },
+        { path: '/platform', redirect: '/platform/dashboard' },
+        { path: '/platform/dashboard', component: () => import('@/views/platform/PlatformDashboardView.vue') },
+        { path: '/platform/brands', component: () => import('@/views/platform/PlatformBrandsView.vue') },
+        { path: '/platform/users', redirect: '/platform/brands' },
+        { path: '/platform/applications', component: () => import('@/views/platform/PlatformApplicationsView.vue') },
+        { path: '/platform/settings', component: () => import('@/views/platform/PlatformSettingsView.vue') },
       ],
     },
 
@@ -62,13 +53,22 @@ router.beforeEach(async (to) => {
   if (to.meta.requiresAuth && !auth.isAuthed) {
     return { path: '/login', query: { redirect: to.fullPath } };
   }
-  if (to.meta.requiresPlatform && !auth.isPlatform) {
-    return auth.isBrand ? '/admin' : '/login';
-  }
-  if (to.meta.requiresBrand && !auth.isBrand) {
-    return auth.isPlatform ? '/platform' : '/login';
+  if (to.meta.requiresAuth) {
+    if (!allowed(auth, to.path)) return home(auth);
   }
   return true;
+});
+
+// Commit the new business scope only after leave guards and lazy route imports succeed.
+router.beforeResolve(async to => {
+  const auth = useAuthStore();
+  if (!to.meta.requiresAuth || !auth.isSuper) return;
+  if (to.path.startsWith('/platform/')) {
+    if (auth.current && !await auth.switchBrand('')) return false;
+  } else if (!auth.current) {
+    if (!auth.selfBrand) return '/platform/dashboard';
+    if (!await auth.switchBrand(auth.selfBrand.id)) return false;
+  }
 });
 
 export default router;

@@ -1,12 +1,13 @@
 import { Controller, Get, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { PrismaService } from '../../common/prisma/prisma.service';
-import { BrandScopeGuard, JwtAuthGuard } from '../../common/auth/auth.guards';
-import { AuthUser, CurrentUser } from '../../common/auth/auth.decorators';
+import { CASE_ROLES, STAFF_ROLES, RolesGuard, BrandScopeGuard, JwtAuthGuard } from '../../common/auth/auth.guards';
+import { Roles, AuthUser, CurrentUser } from '../../common/auth/auth.decorators';
 
 @ApiTags('Admin Dashboard')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, BrandScopeGuard)
+@UseGuards(JwtAuthGuard, BrandScopeGuard, RolesGuard)
+@Roles(...STAFF_ROLES)
 @Controller('admin/dashboard')
 export class DashboardController {
   constructor(private readonly prisma: PrismaService) {}
@@ -109,7 +110,7 @@ export class DashboardController {
         isCrossRegion: s.isCrossRegion,
         productName: s.traceCode?.product?.name || '未知产品',
       })),
-      openAppeals,
+      openAppeals: CASE_ROLES.includes(user.role) ? openAppeals : [],
       batches: batches.map((b) => ({
         id: b.id,
         code: b.code,

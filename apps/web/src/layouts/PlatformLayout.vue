@@ -85,7 +85,7 @@ async function logout() {
       </div>
     </div>
 
-    <nav class="admin-bottom-nav" style="grid-template-columns: repeat(4, minmax(0, 1fr))">
+    <nav class="admin-bottom-nav" :style="{ gridTemplateColumns: 'repeat(' + navItems.length + ', minmax(0, 1fr))' }">
       <button v-for="item in navItems" :key="item.path" type="button" class="admin-bottom-item" :class="{ 'is-active': route.path.startsWith(item.path) }" @click="go(item.path)">
         <AppIcon :name="item.icon" /><span>{{ item.label.slice(0, 4) }}</span>
       </button>

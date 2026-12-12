@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useAuthStore } from '@/stores/auth';
+const access = useAuthStore();
 import { ref, onMounted } from 'vue';
 import { DEALER_LEVELS } from '@trace/shared';
 import { apiFetch } from '@/api/client';
@@ -64,7 +66,7 @@ onMounted(load);
         <p>维护直营店、授权经销与上下级渠道，用于出库绑定与防窜货区域比对。</p>
       </div>
       <div class="head-actions">
-        <button class="btn btn-primary" type="button" @click="openCreate"><AppIcon name="plus" />新增经销商</button>
+        <button v-if="access.user?.role === 'BRAND_ADMIN'" class="btn btn-primary" type="button" @click="openCreate"><AppIcon name="plus" />新增经销商</button>
       </div>
     </div>
 
@@ -78,7 +80,7 @@ onMounted(load);
               <th>授权区域</th>
               <th>联系方式</th>
               <th>区域扫码</th>
-              <th class="actions">操作</th>
+              <th v-if="access.user?.role === 'BRAND_ADMIN'" class="actions">操作</th>
             </tr>
           </thead>
           <tbody>
@@ -91,8 +93,8 @@ onMounted(load);
               <td data-label="授权区域"><span class="small">{{ d.regions?.join('、') || '未设置' }}</span></td>
               <td data-label="联系方式"><span class="mono small">{{ d.contact || '—' }}</span></td>
               <td data-label="区域扫码"><span class="num">{{ d.regionScanCount || 0 }}</span></td>
-              <td data-label="操作" class="actions">
-                <button class="btn btn-ghost btn-sm" type="button" @click="openEdit(d)"><AppIcon name="edit" />编辑</button>
+              <td v-if="access.user?.role === 'BRAND_ADMIN'" data-label="操作" class="actions">
+                <button v-if="access.user?.role === 'BRAND_ADMIN'" class="btn btn-ghost btn-sm" type="button" @click="openEdit(d)"><AppIcon name="edit" />编辑</button>
               </td>
             </tr>
           </tbody>
@@ -101,7 +103,7 @@ onMounted(load);
       <div v-else class="empty-state"><h3>还没有经销商</h3></div>
     </section>
 
-    <AppModal :open="modalOpen" :title="editingId ? '编辑经销商' : '新增经销商'" @close="modalOpen = false">
+    <AppModal v-if="access.user?.role === 'BRAND_ADMIN'" :open="modalOpen" :title="editingId ? '编辑经销商' : '新增经销商'" @close="modalOpen = false">
       <div class="form-grid">
         <div class="field"><label>经销商名称 <span class="req">*</span></label><input v-model="form.name" type="text" /></div>
         <div class="form-grid cols-2">

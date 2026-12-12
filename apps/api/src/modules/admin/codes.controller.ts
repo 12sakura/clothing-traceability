@@ -1,3 +1,4 @@
+import { codeYearStart } from '../../common/quotas';
 import {
   BadRequestException,
   Body,
@@ -96,10 +97,11 @@ export class CodesController {
       }),
     ]);
 
-    return { total, page: p, pageSize: size, items };
+    return { total, page: p, pageSize: size, items: items.map(({ verifyPinHash, ...item }) => item) };
   }
 
   @Get('code-jobs')
+  @Roles(...BRAND_WRITE_ROLES, UserRole.BRAND_WAREHOUSE)
   listJobs(@CurrentUser() user: AuthUser) {
     return this.prisma.codeJob.findMany({
       where: { brandId: user.brandId! },
@@ -119,8 +121,9 @@ export class CodesController {
     @CurrentUser() user: AuthUser,
     @Req() req: any,
   ) {
-    const quantity = Math.floor(Number(body.quantity) || 0);
-    if (quantity < 1 || quantity > 50000) {
+    if (typeof body.batchId !== 'string' || !body.batchId.trim()) throw new BadRequestException('请选择生产批次');
+    const quantity = Number(body.quantity);
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 50000) {
       throw new BadRequestException('单次赋码数量需在 1 ~ 50,000 之间');
     }
 
@@ -130,16 +133,25 @@ export class CodesController {
         where: { id: body.batchId, brandId: user.brandId! },
         include: { product: true },
       }),
-      this.prisma.traceCode.count({ where: { brandId: user.brandId! } }),
+      this.prisma.traceCode.count({ where: { brandId: user.brandId!, createdAt: { gte: codeYearStart() } } }),
     ]);
 
     if (!brand || !batch) throw new BadRequestException('批次不存在');
-    if (existingCount + quantity > brand.quotaCodes) {
+    if (!(brand.isSelfOperated && brand.unlimitedCodes) && existingCount + quantity > brand.quotaCodes) {
       throw new BadRequestException(`超出品牌年度赋码配额（剩余 ${Math.max(0, brand.quotaCodes - existingCount)} 枚）`);
     }
 
     const kind: CodeKind = body.kind === CodeKind.CARTON ? CodeKind.CARTON : CodeKind.ITEM;
     const withPin = body.withPin !== false && kind === CodeKind.ITEM;
+
+    const styleShort = (batch.product.styleNo.split('-')[1] || 'GN').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4) || 'GN';
+    const prefix =
+      kind === CodeKind.CARTON
+        ? `${brand.codePrefix}-CTN-${batch.code}`
+        : `${brand.codePrefix}-${styleShort}-${batch.code}`;
+
+    if (!/^[A-Z0-9-]+$/.test(prefix) || prefix.length + (kind === CodeKind.CARTON ? 7 : 9) > 48)
+      throw new BadRequestException('批次号过长或含特殊字符，请使用较短的字母、数字和连字符');
 
     const job = await this.prisma.codeJob.create({
       data: {
@@ -152,12 +164,6 @@ export class CodesController {
         createdById: user.id,
       },
     });
-
-    const styleShort = (batch.product.styleNo.split('-')[1] || 'GN').toUpperCase().slice(0, 4);
-    const prefix =
-      kind === CodeKind.CARTON
-        ? `${brand.codePrefix}-CTN-${batch.code}`
-        : `${brand.codePrefix}-${styleShort}-${batch.code}`;
 
     const defaultCarton =
       kind === CodeKind.ITEM
@@ -237,6 +243,7 @@ export class CodesController {
   }
 
   @Get('code-jobs/:id/export')
+  @Roles(...BRAND_WRITE_ROLES, UserRole.BRAND_WAREHOUSE)
   async exportJob(
     @Param('id') id: string,
     @Query('format') format = 'csv',
@@ -326,12 +333,17 @@ export class CodesController {
   @Post('codes/batch-status')
   @Roles(...BRAND_WRITE_ROLES, UserRole.BRAND_WAREHOUSE)
   async batchUpdateStatus(
-    @Body() body: { codes?: string[]; batchId?: string; status: CodeStatus },
+    @Body() body: { codes?: string[]; batchId?: string; jobId?: string; status: CodeStatus },
     @CurrentUser() user: AuthUser,
     @Req() req: any,
   ) {
     const where: any = { brandId: user.brandId!, status: { not: CodeStatus.VOID } };
-    if (body.codes && body.codes.length > 0) {
+    if (body.jobId !== undefined) {
+      if (typeof body.jobId !== 'string' || !body.jobId || body.status !== CodeStatus.ACTIVE)
+        throw new BadRequestException('仅可激活指定赋码任务');
+      where.jobId = body.jobId;
+      where.status = CodeStatus.UNACTIVATED;
+    } else if (body.codes && body.codes.length > 0) {
       where.code = { in: body.codes.map(normalizeCode) };
     } else if (body.batchId) {
       where.batchId = body.batchId;
@@ -352,7 +364,7 @@ export class CodesController {
       userId: user.id,
       action: 'BATCH_UPDATE_CODE_STATUS',
       entity: 'TraceCode',
-      detail: { count: result.count, status: body.status, batchId: body.batchId },
+      detail: { count: result.count, status: body.status, batchId: body.batchId, jobId: body.jobId },
       ip: extractClientIp(req),
     });
     return { updatedCount: result.count };
@@ -381,6 +393,7 @@ export class CodesController {
   }
 
   @Get('codes/:code/qr')
+  @Roles(...BRAND_WRITE_ROLES, UserRole.BRAND_WAREHOUSE)
   async getQr(@Param('code') rawCode: string, @CurrentUser() user: AuthUser) {
     const code = normalizeCode(rawCode);
     const rec = await this.prisma.traceCode.findFirst({

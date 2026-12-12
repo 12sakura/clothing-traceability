@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import { useAuthStore } from '@/stores/auth';
+const access = useAuthStore();
 import { ref, computed, onMounted } from 'vue';
 import { apiFetch } from '@/api/client';
 import { fmtDate, fmtDateTime } from '@/utils/format';
 import { APPEAL_STATUS_META, AppealStatus } from '@trace/shared';
+import QuickCreate from '@/views/platform/QuickCreate.vue';
 import AppIcon from '@/components/AppIcon.vue';
 
 const loading = ref(true);
@@ -28,12 +31,12 @@ onMounted(load);
   <div>
     <div class="page-head">
       <div>
-        <h1>工作台</h1>
-        <p>今天是 {{ fmtDate(new Date()) }}，以下指标实时汇总自品牌数据库记录。</p>
+        <h1>{{ access.user?.delegated ? '代管工作台' : access.isSuper ? '自营工作台' : '品牌工作台' }}</h1>
+        <p>{{ access.user?.brand?.name }} · {{ fmtDate(new Date()) }}</p>
       </div>
       <div class="head-actions">
-        <router-link to="/ops" class="btn btn-secondary"><AppIcon name="scan" />扫码出入库</router-link>
-        <router-link to="/admin/codes" class="btn btn-primary"><AppIcon name="qr" />赋码管理</router-link>
+        <QuickCreate v-if="access.isSuper && access.user?.brand?.isSelfOperated" @changed="load" />
+        <router-link v-if="!access.isSuper || access.user?.delegated" to="/admin/codes" class="btn btn-primary"><AppIcon name="qr" />溯源码</router-link>
       </div>
     </div>
 
@@ -42,17 +45,17 @@ onMounted(load);
     <template v-else-if="data">
       <div class="kpi-grid">
         <div class="kpi">
-          <span class="lab">累计赋码</span>
+          <router-link class="lab" to="/admin/codes">累计赋码 ›</router-link>
           <span class="val">{{ data.kpis.totalCodes }}<small>个</small></span>
           <span class="sub">已激活 {{ data.kpis.activeCodes }} 个</span>
         </div>
         <div class="kpi">
-          <span class="lab">累计扫码</span>
+          <router-link class="lab" to="/admin/scans">累计扫码 ›</router-link>
           <span class="val">{{ data.kpis.totalScans }}<small>次</small></span>
           <span class="sub">近 7 日 {{ data.kpis.scans7d }} 次</span>
         </div>
         <div class="kpi">
-          <span class="lab">异常码 / 窜货</span>
+          <router-link class="lab" to="/admin/risks">异常码 / 窜货 ›</router-link>
           <span class="val">{{ data.kpis.badCodes }}<small>个</small></span>
           <span class="sub" :class="{ warn: data.kpis.crossRegionScans > 0 }">异地扫码 {{ data.kpis.crossRegionScans }} 次</span>
         </div>
@@ -156,7 +159,7 @@ onMounted(load);
           </div>
         </section>
 
-        <section class="panel panel-tight">
+        <section v-if="access.canResolve" class="panel panel-tight">
           <div class="panel-head">
             <h3>待处理申诉</h3>
             <router-link to="/admin/appeals" class="row-link">去处理</router-link>

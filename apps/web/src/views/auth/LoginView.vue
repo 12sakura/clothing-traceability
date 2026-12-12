@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { UserRole } from '@trace/shared';
+import { home } from '@/router/workspace';
 import { useAuthStore } from '@/stores/auth';
 import { useUiStore } from '@/stores/ui';
 import AppIcon from '@/components/AppIcon.vue';
@@ -10,8 +10,9 @@ const router = useRouter();
 const auth = useAuthStore();
 const ui = useUiStore();
 
-const username = ref('admin');
-const password = ref('cz-2024');
+const demo = import.meta.env.DEV;
+const username = ref('');
+const password = ref('');
 const loading = ref(false);
 const error = ref('');
 
@@ -30,13 +31,7 @@ async function submit() {
   try {
     const user = await auth.login(username.value.trim(), password.value);
     ui.toast(`欢迎回来，${user.displayName}`);
-    if (user.role === UserRole.PLATFORM_ADMIN || user.role === UserRole.PLATFORM_OPS) {
-      router.replace('/platform');
-    } else if (user.role === UserRole.BRAND_WAREHOUSE) {
-      router.replace('/ops');
-    } else {
-      router.replace('/admin');
-    }
+    await router.replace(home(auth));
   } catch (e: any) {
     error.value = e.message || '登录失败';
   } finally {
@@ -65,7 +60,7 @@ async function submit() {
     <div class="auth-form-wrap">
       <div class="auth-card">
         <h2>管理后台登录</h2>
-        <p class="sub">平台管理员、品牌管理员、仓储作业员与经销商均可在此登录。</p>
+        <p class="sub">请使用超级管理员或品牌管理员账号登录。</p>
 
         <form class="auth-form" @submit.prevent="submit">
           <div class="field">
@@ -82,12 +77,11 @@ async function submit() {
           </button>
         </form>
 
-        <div class="auth-hint">
+        <div v-if="demo" class="auth-hint">
           <div style="margin-bottom: 6px"><strong>示范账号（点击快速填充）：</strong></div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             <button type="button" class="demo-code" @click="quickFill('platform', 'Platform@2024')">平台超管</button>
             <button type="button" class="demo-code" @click="quickFill('admin', 'cz-2024')">澄织品牌管理员</button>
-            <button type="button" class="demo-code" @click="quickFill('cz_ops', 'cz-2024')">仓储扫码员</button>
             <button type="button" class="demo-code" @click="quickFill('qingsong_admin', 'qs-2024')">青松校园品牌</button>
           </div>
         </div>

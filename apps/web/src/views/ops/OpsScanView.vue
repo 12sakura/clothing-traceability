@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
-import { useRouter } from 'vue-router';
+import { ref, onMounted, watch, onUnmounted } from 'vue';
+import { onBeforeRouteLeave } from 'vue-router';
 import { LOGISTICS_LABELS, LogisticsType, normalizeCode } from '@trace/shared';
 import { apiFetch } from '@/api/client';
 import { useAuthStore } from '@/stores/auth';
@@ -8,13 +8,16 @@ import { useUiStore } from '@/stores/ui';
 import AppIcon from '@/components/AppIcon.vue';
 import ScannerModal from '@/components/ScannerModal.vue';
 
-const router = useRouter();
+
 const auth = useAuthStore();
 const ui = useUiStore();
 
-const type = ref<LogisticsType>(LogisticsType.OUTBOUND);
+const store = auth.user?.role === 'DEALER_USER';
+const actions = store ? { RECEIVE: LOGISTICS_LABELS.RECEIVE, RETURN: LOGISTICS_LABELS.RETURN } : LOGISTICS_LABELS;
+const type = ref<LogisticsType>(store ? LogisticsType.RECEIVE : LogisticsType.OUTBOUND);
+const full = ref(false);
 const dealerId = ref('');
-const fromLocation = ref('品牌中心仓');
+const fromLocation = ref(store ? '' : '品牌中心仓');
 const toLocation = ref('');
 const note = ref('');
 const manualCode = ref('');
@@ -70,25 +73,33 @@ async function submitBatch() {
   }
 }
 
-onMounted(loadDealers);
+watch(() => queue.value.length, n => { auth.pendingOps = n; });
+onBeforeRouteLeave(() => {
+  if (!auth.pendingOps || !auth.current) return true;
+  if (!confirm('离开会清空待提交的扫码队列，继续吗？')) return false;
+  auth.pendingOps = 0;
+  return true;
+});
+onUnmounted(() => { auth.pendingOps = 0; });
+onMounted(() => { if (!store) loadDealers(); });
 </script>
 
 <template>
-  <div class="ops-shell">
-    <header class="ops-top">
+  <div class="ops-shell" :class="{ expanded: full }">
+    <header class="page-head">
       <div>
-        <strong style="font-size:15px">手机扫码出入库</strong>
-        <div style="font-size:12px;color:#9aa3ad">{{ auth.user?.brand?.name }} · {{ auth.user?.displayName }}</div>
+        <h1>{{ store ? auth.user?.dealer?.name : '扫码作业' }}</h1>
+        <p>{{ auth.user?.brand?.name }} · {{ auth.user?.displayName }}</p>
       </div>
-      <button class="btn btn-secondary btn-sm" type="button" @click="router.push('/admin/dashboard')">返回后台</button>
+      <button class="btn btn-secondary btn-sm" type="button" @click="full = !full">{{ full ? '退出全屏' : '全屏作业' }}</button>
     </header>
 
     <main class="ops-body">
-      <div class="ops-card">
-        <label>作业类型</label>
+      <div class="panel panel-pad">
+        <div class="field-label">作业类型</div>
         <div class="tab-pills">
           <button
-            v-for="(label, k) in LOGISTICS_LABELS"
+            v-for="(label, k) in actions"
             :key="k"
             type="button"
             class="tab-pill"
@@ -98,22 +109,22 @@ onMounted(loadDealers);
         </div>
       </div>
 
-      <div class="ops-card" style="display:grid;gap:12px">
-        <div v-if="type === 'OUTBOUND' || type === 'RECEIVE'">
+      <div class="panel panel-pad form-grid">
+        <div class="field" v-if="!store && (type === 'OUTBOUND' || type === 'RECEIVE')">
           <label>关联经销商 / 门店</label>
           <select v-model="dealerId">
             <option value="">不指定经销商</option>
             <option v-for="d in dealers" :key="d.id" :value="d.id">{{ d.name }}（{{ d.regions?.join('、') }}）</option>
           </select>
         </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-          <div><label>发出地</label><input v-model="fromLocation" type="text" /></div>
-          <div><label>目的地（可选）</label><input v-model="toLocation" type="text" placeholder="留空取经销商名" /></div>
+        <div class="cols-2">
+          <div class="field"><label>发出地</label><input v-model="fromLocation" type="text" /></div>
+          <div class="field"><label>目的地（可选）</label><input v-model="toLocation" type="text" placeholder="留空取经销商名" /></div>
         </div>
-        <div><label>备注</label><input v-model="note" type="text" placeholder="如：物流单号 SF123456" /></div>
+        <div class="field"><label>备注</label><input v-model="note" type="text" placeholder="如：物流单号 SF123456" /></div>
       </div>
 
-      <div class="ops-card" style="display:grid;gap:12px">
+      <div class="panel panel-pad form-grid">
         <button class="btn btn-primary btn-block" type="button" style="min-height:50px;font-size:15px" @click="scannerOpen = true">
           <AppIcon name="scan" />开启连续扫码（支持扫箱码自动展开）
         </button>
@@ -123,10 +134,10 @@ onMounted(loadDealers);
         </div>
       </div>
 
-      <div class="ops-card">
+      <div class="panel panel-pad">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-          <label style="margin:0">待提交队列（{{ queue.length }} 枚）</label>
-          <button v-if="queue.length" type="button" class="row-link" style="color:#ff8a80" @click="queue = []">清空</button>
+          <span class="field-label">待提交队列（{{ queue.length }} 枚）</span>
+          <button v-if="queue.length" type="button" class="row-link" style="color:var(--bad)" @click="queue = []">清空</button>
         </div>
         <div v-if="queue.length" class="ops-queue">
           <span v-for="c in queue" :key="c" class="ops-chip">
@@ -134,7 +145,7 @@ onMounted(loadDealers);
             <button type="button" aria-label="移除" @click="removeCode(c)">×</button>
           </span>
         </div>
-        <p v-else style="font-size:13px;color:#8b939c;margin:0">扫码后件码或箱码将显示在此处，出库时未激活码会自动激活。</p>
+        <p v-else class="help">{{ store ? '请扫描分配给本店的件码或箱码。' : '扫码后件码或箱码将显示在此处，出库时未激活码会自动激活。' }}</p>
       </div>
 
       <button class="btn btn-primary btn-block" type="button" style="min-height:50px;font-size:16px" :disabled="submitting || !queue.length" @click="submitBatch">
@@ -145,3 +156,22 @@ onMounted(loadDealers);
     <ScannerModal :open="scannerOpen" continuous @close="scannerOpen = false" @detected="addCode" />
   </div>
 </template>
+<style scoped>
+.ops-shell.expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  overflow: auto;
+  background: var(--bg);
+  color: var(--ink);
+  padding: max(20px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+}
+.ops-shell .page-head, .ops-body { max-width: 760px; margin-inline: auto }
+.ops-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px }
+.ops-body .tab-pills { margin-top: 10px; flex-wrap: wrap; padding-bottom: 0 }
+.ops-body .field, .ops-body select { min-width: 0 }
+@media (max-width: 520px) {
+  .ops-body .tab-pill { flex: 1 1 42% }
+  .ops-body .panel-pad { padding: 14px }
+}
+</style>

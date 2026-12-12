@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useAuthStore } from '@/stores/auth';
+const access = useAuthStore();
 import { ref, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import { CODE_STATUS_META, CodeKind, CodeStatus } from '@trace/shared';
@@ -21,13 +23,13 @@ const batches = ref<any[]>([]);
 const jobs = ref<any[]>([]);
 
 const filter = ref({
-  q: '',
+  q: String(route.query.q || ''),
   batchId: String(route.query.batchId || ''),
   status: '',
 });
 
 const genOpen = ref(false);
-const genForm = ref({ batchId: '', kind: CodeKind.ITEM, quantity: 20, withPin: true });
+const genForm = ref({ batchId: '', kind: CodeKind.ITEM, quantity: 1, withPin: false });
 const genLoading = ref(false);
 const lastSamples = ref<any[]>([]);
 
@@ -39,7 +41,7 @@ const bindForm = ref({ cartonCode: '', itemCodesText: '' });
 
 async function loadBatches() {
   batches.value = await apiFetch('/admin/batches');
-  if (!genForm.value.batchId && batches.value.length) genForm.value.batchId = batches.value[0].id;
+  if (!genForm.value.batchId && batches.value.length) genForm.value.batchId = batches.value.find(b => b.id === filter.value.batchId)?.id || batches.value[0].id;
 }
 
 async function loadCodes() {
@@ -53,11 +55,13 @@ async function loadCodes() {
 }
 
 async function loadJobs() {
+  if (!access.canCode) return;
   jobs.value = await apiFetch('/admin/code-jobs');
 }
 
 async function generateJob() {
   if (!genForm.value.batchId) return ui.toast('请选择批次', 'bad');
+  if (genForm.value.kind === CodeKind.ITEM && genForm.value.withPin && genForm.value.quantity > 10) return;
   genLoading.value = true;
   try {
     const res = await apiFetch('/admin/code-jobs', { method: 'POST', body: JSON.stringify(genForm.value) });
@@ -154,7 +158,7 @@ onMounted(async () => {
         <h1>溯源码与码包</h1>
         <p>批量生成不可推测的随机件码/箱码与防伪校验码，导出印刷厂 CSV / ZIP 二维码包。</p>
       </div>
-      <div class="head-actions">
+      <div v-if="access.canCode" class="head-actions">
         <button class="btn btn-secondary" type="button" @click="bindOpen = true">箱件关联</button>
         <button class="btn btn-primary" type="button" @click="lastSamples = []; genOpen = true"><AppIcon name="plus" />批量赋码</button>
       </div>
@@ -162,7 +166,7 @@ onMounted(async () => {
 
     <div class="tab-pills" style="margin-bottom: 14px">
       <button type="button" class="tab-pill" :class="{ 'is-active': tab === 'codes' }" @click="tab = 'codes'">溯源码列表 ({{ total }})</button>
-      <button type="button" class="tab-pill" :class="{ 'is-active': tab === 'jobs' }" @click="tab = 'jobs'; loadJobs()">赋码任务与码包导出 ({{ jobs.length }})</button>
+      <button v-if="access.canCode" type="button" class="tab-pill" :class="{ 'is-active': tab === 'jobs' }" @click="tab = 'jobs'; loadJobs()">赋码任务与码包导出 ({{ jobs.length }})</button>
     </div>
 
     <section v-if="tab === 'codes'" class="panel">
@@ -186,7 +190,7 @@ onMounted(async () => {
           </select>
         </div>
         <button class="btn btn-secondary btn-sm" type="button" style="align-self:flex-end" @click="page = 1; loadCodes()">筛选</button>
-        <button v-if="filter.batchId" class="btn btn-primary btn-sm" type="button" style="align-self:flex-end" @click="activateBatch">激活本批次</button>
+        <button v-if="access.canCode && filter.batchId" class="btn btn-primary btn-sm" type="button" style="align-self:flex-end" @click="activateBatch">激活本批次</button>
       </div>
 
       <div v-if="codes.length" class="table-wrap">
@@ -199,7 +203,7 @@ onMounted(async () => {
               <th>状态</th>
               <th>扫码</th>
               <th>归属经销商</th>
-              <th class="actions">操作</th>
+              <th v-if="access.canCode" class="actions">操作</th>
             </tr>
           </thead>
           <tbody>
@@ -217,11 +221,11 @@ onMounted(async () => {
               </td>
               <td data-label="扫码"><span class="num">{{ c._count?.scans || 0 }}</span></td>
               <td data-label="归属经销商"><span class="small">{{ c.dealer?.name || '—' }}</span></td>
-              <td data-label="操作" class="actions">
-                <button class="btn btn-ghost btn-sm" type="button" @click="openQr(c.code)"><AppIcon name="qr" />二维码</button>
-                <button v-if="c.status === 'UNACTIVATED' || c.status === 'FROZEN'" class="btn btn-ghost btn-sm" type="button" @click="changeStatus(c.code, CodeStatus.ACTIVE)">激活</button>
-                <button v-if="c.status === 'ACTIVE'" class="btn btn-ghost btn-sm" type="button" @click="changeStatus(c.code, CodeStatus.FROZEN)">冻结</button>
-                <button v-if="c.status !== 'VOID'" class="btn btn-ghost btn-sm" type="button" @click="changeStatus(c.code, CodeStatus.VOID)">作废</button>
+              <td v-if="access.canCode" data-label="操作" class="actions">
+                <button v-if="access.canCode" class="btn btn-ghost btn-sm" type="button" @click="openQr(c.code)"><AppIcon name="qr" />二维码</button>
+                <button v-if="access.canCode && (c.status === 'UNACTIVATED' || c.status === 'FROZEN')" class="btn btn-ghost btn-sm" type="button" @click="changeStatus(c.code, CodeStatus.ACTIVE)">激活</button>
+                <button v-if="access.canCode && (c.status === 'ACTIVE')" class="btn btn-ghost btn-sm" type="button" @click="changeStatus(c.code, CodeStatus.FROZEN)">冻结</button>
+                <button v-if="access.canCode && (c.status !== 'VOID')" class="btn btn-ghost btn-sm" type="button" @click="changeStatus(c.code, CodeStatus.VOID)">作废</button>
               </td>
             </tr>
           </tbody>
@@ -270,7 +274,7 @@ onMounted(async () => {
     </section>
 
     <!-- Batch Generate Modal -->
-    <AppModal :open="genOpen" title="批量赋码" sub="生成不可推测的随机溯源码与防伪校验码" @close="genOpen = false">
+    <AppModal v-if="access.canCode" :open="genOpen" title="批量赋码" sub="生成不可推测的随机溯源码与防伪校验码" @close="genOpen = false">
       <div class="form-grid">
         <div class="field">
           <label>选择批次</label>
@@ -295,6 +299,7 @@ onMounted(async () => {
           <input id="gen-pin" v-model="genForm.withPin" type="checkbox" />
           <label for="gen-pin">同时生成 4 位涂层防伪校验码（防吊牌复制）</label>
         </div>
+        <p v-if="genForm.kind === CodeKind.ITEM && genForm.withPin && genForm.quantity > 10" class="field-error">仅能显示前 10 枚防伪码。请减少数量或取消防伪码选项。</p>
         <div v-if="lastSamples.length" class="care">
           <strong>最新生成示例（防伪码仅显示一次，请及时保存）：</strong>
           <div v-for="s in lastSamples" :key="s.code" class="mono small">{{ s.code }} {{ s.pin ? `| 防伪码: ${s.pin}` : '' }}</div>
@@ -302,14 +307,14 @@ onMounted(async () => {
       </div>
       <template #footer>
         <button class="btn btn-secondary" type="button" @click="genOpen = false">关闭</button>
-        <button class="btn btn-primary" type="button" :disabled="genLoading" @click="generateJob">
+        <button class="btn btn-primary" type="button" :disabled="genLoading || (genForm.kind === CodeKind.ITEM && genForm.withPin && genForm.quantity > 10)" @click="generateJob">
           {{ genLoading ? '生成中…' : '立即生成' }}
         </button>
       </template>
     </AppModal>
 
     <!-- Carton Binding Modal -->
-    <AppModal :open="bindOpen" title="箱件关联" sub="将多个件码绑定到指定箱码，出库扫箱码即可批量同步流向" @close="bindOpen = false">
+    <AppModal v-if="access.canCode" :open="bindOpen" title="箱件关联" sub="将多个件码绑定到指定箱码，出库扫箱码即可批量同步流向" @close="bindOpen = false">
       <div class="form-grid">
         <div class="field"><label>箱码</label><input v-model="bindForm.cartonCode" type="text" placeholder="如 CZ-CTN-B2401-01" /></div>
         <div class="field"><label>件码列表（每行一个或逗号分隔）</label><textarea v-model="bindForm.itemCodesText" rows="4" /></div>
@@ -321,7 +326,7 @@ onMounted(async () => {
     </AppModal>
 
     <!-- QR Preview Modal -->
-    <AppModal :open="qrOpen" title="溯源码二维码" sub="扫码后直达消费者验真页面" @close="qrOpen = false">
+    <AppModal v-if="access.canCode" :open="qrOpen" title="溯源码二维码" sub="扫码后直达消费者验真页面" @close="qrOpen = false">
       <div v-if="qrData" class="qr-box">
         <div class="qr-frame" v-html="qrData.svg" />
         <div class="qr-code-text">{{ qrData.code }}</div>

@@ -1,3 +1,4 @@
+import { ensureSelfBrand } from './self-brand';
 import { PrismaClient, UserRole, BrandStatus, CodeKind, CodeStatus, AppealStatus, LogisticsType, ApplicationStatus } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import * as crypto from 'crypto';
@@ -39,9 +40,8 @@ async function main() {
     create: {
       code: 'starter',
       name: '标准版',
-      description: '适合成长型服装品牌，含 10 万枚年度赋码配额与 10 个子账号',
+      description: '适合成长型服装品牌，含 10 万枚年度赋码配额',
       maxCodes: 100000,
-      maxUsers: 10,
       maxStorageMb: 1024,
       pricePerYear: 0,
       isDefault: true,
@@ -54,9 +54,8 @@ async function main() {
     create: {
       code: 'enterprise',
       name: '旗舰版',
-      description: '适合多渠道/连锁品牌，含 100 万枚赋码配额、开放 API 与 50 个子账号',
+      description: '适合多渠道/连锁品牌，含 100 万枚赋码配额、开放 API',
       maxCodes: 1000000,
-      maxUsers: 50,
       maxStorageMb: 10240,
       pricePerYear: 19800,
       isDefault: false,
@@ -66,6 +65,18 @@ async function main() {
   // 3. Platform Admin
   const platformUser = process.env.SEED_PLATFORM_ADMIN_USER || 'platform';
   const platformPass = process.env.SEED_PLATFORM_ADMIN_PASS || 'Platform@2024';
+  const production = process.env.SEED_DEMO === 'false';
+  if (production) {
+    const existing = await prisma.user.findFirst({ where: { role: UserRole.PLATFORM_ADMIN } });
+    if (existing) {
+      await ensureSelfBrand(prisma);
+      return;
+    }
+    if (platformPass === 'Platform@2024' || platformPass.trim().length < 8 || Buffer.byteLength(platformPass) > 72)
+      throw new Error('首次部署请设置独立的 SEED_PLATFORM_ADMIN_PASS（至少 8 位，最多 72 字节）');
+    if (await prisma.user.findUnique({ where: { username: platformUser } }))
+      throw new Error('平台管理员账号名已被占用');
+  }
   await prisma.user.upsert({
     where: { username: platformUser },
     update: {},
@@ -77,6 +88,9 @@ async function main() {
       role: UserRole.PLATFORM_ADMIN,
     },
   });
+
+  await ensureSelfBrand(prisma);
+  if (production) return;
 
   // 4. Demo Brand 1: 澄织服饰 (Atelier)
   const czBrand = await prisma.brand.upsert({
@@ -93,7 +107,6 @@ async function main() {
       status: BrandStatus.ACTIVE,
       planId: proPlan.id,
       quotaCodes: proPlan.maxCodes,
-      quotaUsers: proPlan.maxUsers,
       riskConfig: { recentHours: 24, recentThreshold: 3, maxPinFailures: 5, enableCrossRegionAlert: true },
     },
   });
@@ -113,7 +126,6 @@ async function main() {
       status: BrandStatus.ACTIVE,
       planId: freePlan.id,
       quotaCodes: freePlan.maxCodes,
-      quotaUsers: freePlan.maxUsers,
       riskConfig: { recentHours: 24, recentThreshold: 3, maxPinFailures: 5, enableCrossRegionAlert: true },
     },
   });
@@ -128,18 +140,6 @@ async function main() {
       passwordHash: czAdminPass,
       displayName: '澄织管理员',
       role: UserRole.BRAND_ADMIN,
-      brandId: czBrand.id,
-    },
-  });
-
-  await prisma.user.upsert({
-    where: { username: 'cz_ops' },
-    update: {},
-    create: {
-      username: 'cz_ops',
-      passwordHash: czAdminPass,
-      displayName: '仓储作业员',
-      role: UserRole.BRAND_WAREHOUSE,
       brandId: czBrand.id,
     },
   });
@@ -539,7 +539,6 @@ async function main() {
   console.log('Seed completed!');
   console.log('  Platform Admin: platform / Platform@2024');
   console.log('  Brand Admin (澄织): admin / cz-2024');
-  console.log('  Warehouse Ops (澄织): cz_ops / cz-2024');
   console.log('  Brand Admin (青松): qingsong_admin / qs-2024');
 }
 

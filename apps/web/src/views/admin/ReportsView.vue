@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useAuthStore } from '@/stores/auth';
+const access = useAuthStore();
 import { ref, onMounted } from 'vue';
 import { CONCLUSION_OPTIONS } from '@trace/shared';
 import { apiFetch, uploadFile } from '@/api/client';
@@ -114,7 +116,7 @@ onMounted(load);
         <p>将质检报告与 PDF/图片原件挂接到批次，消费者扫码后可直接核验。</p>
       </div>
       <div class="head-actions">
-        <button class="btn btn-primary" type="button" @click="openCreate"><AppIcon name="plus" />新增报告</button>
+        <button v-if="access.canEdit" class="btn btn-primary" type="button" @click="openCreate"><AppIcon name="plus" />新增报告</button>
       </div>
     </div>
 
@@ -143,7 +145,7 @@ onMounted(load);
               <td data-label="签发日期">{{ fmtDate(r.issuedAt) }}</td>
               <td data-label="操作" class="actions">
                 <a v-if="r.fileUrl" :href="r.fileUrl" target="_blank" rel="noopener" class="btn btn-ghost btn-sm"><AppIcon name="file" />原件</a>
-                <button class="btn btn-ghost btn-sm" type="button" @click="openEdit(r)"><AppIcon name="edit" />编辑</button>
+                <button v-if="access.canEdit" class="btn btn-ghost btn-sm" type="button" @click="openEdit(r)"><AppIcon name="edit" />编辑</button>
               </td>
             </tr>
           </tbody>
@@ -152,7 +154,7 @@ onMounted(load);
       <div v-else class="empty-state"><h3>还没有检测报告</h3></div>
     </section>
 
-    <AppModal :open="modalOpen" :title="editingId ? '编辑检测报告' : '新增检测报告'" wide @close="modalOpen = false">
+    <AppModal v-if="access.canEdit" :open="modalOpen" :title="editingId ? '编辑检测报告' : '新增检测报告'" wide @close="modalOpen = false">
       <div class="form-grid">
         <div class="form-grid cols-2">
           <div class="field">

@@ -1,0 +1,121 @@
+# 开发环境：改代码自动刷新。数据库和上传文件会保留，不会每次清空。
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-trace}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-trace_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-clothing_trace}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-trace} -d ${POSTGRES_DB:-clothing_trace}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
+  deps:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.dev
+    environment:
+      DEV_ROLE: install
+    volumes:
+      - .:/app
+      - dev_node_modules:/app/node_modules
+      - dev_api_node_modules:/app/apps/api/node_modules
+      - dev_npm_cache:/root/.npm
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.dev
+    restart: unless-stopped
+    init: true
+    depends_on:
+      deps:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      DEV_ROLE: api
+      DATABASE_URL: postgresql://${POSTGRES_USER:-trace}:${POSTGRES_PASSWORD:-trace_secret}@postgres:5432/${POSTGRES_DB:-clothing_trace}?schema=public
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      JWT_SECRET: ${JWT_SECRET:-local-dev-jwt-secret-change-in-production-32chars}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-local-dev-refresh-secret-change-in-prod-32chars}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:5173}
+      API_PORT: 3000
+      UPLOAD_DIR: /app/uploads
+      ENABLE_SWAGGER: "true"
+      CHOKIDAR_USEPOLLING: "true"
+      CHOKIDAR_INTERVAL: "500"
+      WATCHPACK_POLLING: "true"
+      TSC_WATCHFILE: PriorityPollingInterval
+      TSC_WATCHDIRECTORY: DynamicPriorityPolling
+    ports:
+      - "3000:3000"
+    volumes:
+      - .:/app
+      - dev_node_modules:/app/node_modules
+      - dev_api_node_modules:/app/apps/api/node_modules
+      - dev_npm_cache:/root/.npm
+      - uploads_data:/app/uploads
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/docs').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+  web:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.dev
+    restart: unless-stopped
+    init: true
+    depends_on:
+      deps:
+        condition: service_completed_successfully
+    environment:
+      DEV_ROLE: web
+      API_PROXY_TARGET: http://api:3000
+      CHOKIDAR_USEPOLLING: "true"
+      CHOKIDAR_INTERVAL: "500"
+      VITE_HMR_HOST: localhost
+      VITE_HMR_CLIENT_PORT: "5173"
+    ports:
+      - "5173:5173"
+    volumes:
+      - .:/app
+      - dev_node_modules:/app/node_modules
+      - dev_api_node_modules:/app/apps/api/node_modules
+      - dev_npm_cache:/root/.npm
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5173').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+volumes:
+  pg_data:
+  redis_data:
+  uploads_data:
+  dev_node_modules:
+  dev_api_node_modules:
+  dev_npm_cache:

@@ -15,12 +15,13 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AuditService } from '../../common/audit/audit.service';
-import { BRAND_WRITE_ROLES, BrandScopeGuard, JwtAuthGuard, RolesGuard } from '../../common/auth/auth.guards';
+import { BRAND_WRITE_ROLES, STAFF_ROLES, BrandScopeGuard, JwtAuthGuard, RolesGuard } from '../../common/auth/auth.guards';
 import { AuthUser, CurrentUser, extractClientIp, Roles } from '../../common/auth/auth.decorators';
 
 @ApiTags('Admin Catalog')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, BrandScopeGuard, RolesGuard)
+@Roles(...STAFF_ROLES)
 @Controller('admin')
 export class CatalogController {
   constructor(
@@ -183,6 +184,8 @@ export class CatalogController {
     });
     if (!product) throw new BadRequestException('关联产品不存在');
 
+    if (body.factoryId && !await this.prisma.factory.findFirst({ where: { id: body.factoryId, brandId: user.brandId! } }))
+      throw new BadRequestException('工厂不属于当前品牌');
     const regions = this.parseRegions(body.authorizedRegions);
     const created = await this.prisma.batch.create({
       data: {
@@ -215,6 +218,8 @@ export class CatalogController {
   async updateBatch(@Param('id') id: string, @Body() body: any, @CurrentUser() user: AuthUser) {
     const existing = await this.prisma.batch.findFirst({ where: { id, brandId: user.brandId! } });
     if (!existing) throw new NotFoundException('批次不存在');
+    if (body.productId !== undefined && !await this.prisma.product.findFirst({ where: { id: body.productId, brandId: user.brandId! } }))
+      throw new BadRequestException('产品不属于当前品牌');
     return this.prisma.batch.update({
       where: { id },
       data: {
@@ -281,8 +286,10 @@ export class CatalogController {
 
   @Post('dealers')
   @Roles(UserRole.BRAND_ADMIN)
-  createDealer(@Body() body: any, @CurrentUser() user: AuthUser) {
+  async createDealer(@Body() body: any, @CurrentUser() user: AuthUser) {
     if (!body.name || !body.level) throw new BadRequestException('请填写经销商名称与类型');
+    if (body.parentId && !await this.prisma.dealer.findFirst({ where: { id: body.parentId, brandId: user.brandId! } }))
+      throw new BadRequestException('上级经销商不属于当前品牌');
     return this.prisma.dealer.create({
       data: {
         brandId: user.brandId!,
@@ -302,6 +309,8 @@ export class CatalogController {
   async updateDealer(@Param('id') id: string, @Body() body: any, @CurrentUser() user: AuthUser) {
     const existing = await this.prisma.dealer.findFirst({ where: { id, brandId: user.brandId! } });
     if (!existing) throw new NotFoundException('经销商不存在');
+    if (body.parentId && !await this.prisma.dealer.findFirst({ where: { id: body.parentId, brandId: user.brandId! } }))
+      throw new BadRequestException('上级经销商不属于当前品牌');
     return this.prisma.dealer.update({
       where: { id },
       data: {
@@ -360,6 +369,8 @@ export class CatalogController {
   async updateReport(@Param('id') id: string, @Body() body: any, @CurrentUser() user: AuthUser) {
     const existing = await this.prisma.report.findFirst({ where: { id, brandId: user.brandId! } });
     if (!existing) throw new NotFoundException('报告不存在');
+    if (body.batchId !== undefined && !await this.prisma.batch.findFirst({ where: { id: body.batchId, brandId: user.brandId! } }))
+      throw new BadRequestException('批次不属于当前品牌');
     return this.prisma.report.update({
       where: { id },
       data: {

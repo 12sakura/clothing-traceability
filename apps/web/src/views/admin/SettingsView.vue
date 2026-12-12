@@ -1,26 +1,21 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
-import { DEFAULT_RISK_CONFIG, ROLE_LABELS, THEMES, themeByKey, UserRole } from '@trace/shared';
+import { DEFAULT_RISK_CONFIG, THEMES, themeByKey } from '@trace/shared';
 import { apiFetch, downloadWithAuth } from '@/api/client';
 import { useAuthStore } from '@/stores/auth';
 import { useUiStore } from '@/stores/ui';
 import { fmtDateTime } from '@/utils/format';
 import AppIcon from '@/components/AppIcon.vue';
-import AppModal from '@/components/AppModal.vue';
 
 const auth = useAuthStore();
 const ui = useUiStore();
 
-const tab = ref<'brand' | 'team' | 'apikeys' | 'audit'>('brand');
+const tab = ref<'brand' | 'apikeys' | 'audit'>('brand');
 const brand = ref<any>(null);
 const counts = ref<any>({});
 const themeDraft = ref('atelier');
 const risk = ref({ ...DEFAULT_RISK_CONFIG });
 const brandForm = ref({ name: '', englishName: '', description: '', servicePhone: '', website: '' });
-
-const users = ref<any[]>([]);
-const userModal = ref(false);
-const userForm = ref({ username: '', password: '', displayName: '', role: UserRole.BRAND_QA, phone: '' });
 
 const apiKeys = ref<any[]>([]);
 const newKeyName = ref('');
@@ -69,23 +64,6 @@ async function saveBrandProfile() {
   }
 }
 
-async function loadTeam() {
-  users.value = await apiFetch('/admin/users');
-}
-
-async function createUser() {
-  if (!userForm.value.username || !userForm.value.password) return ui.toast('请填写账号和密码', 'bad');
-  try {
-    await apiFetch('/admin/users', { method: 'POST', body: JSON.stringify(userForm.value) });
-    userModal.value = false;
-    userForm.value = { username: '', password: '', displayName: '', role: UserRole.BRAND_QA, phone: '' };
-    ui.toast('团队账号已创建');
-    await loadTeam();
-  } catch (err: any) {
-    ui.toast(err.message || '创建失败', 'bad');
-  }
-}
-
 async function loadKeys() {
   apiKeys.value = await apiFetch('/admin/api-keys');
 }
@@ -125,7 +103,7 @@ onMounted(loadSettings);
     <div class="page-head">
       <div>
         <h1>品牌与系统设置</h1>
-        <p>配置品牌资料、消费者端主题风格、防伪风控阈值、子账号与开放 API。</p>
+        <p>配置品牌资料、消费者端主题风格、防伪风控阈值与开放 API。</p>
       </div>
       <div class="head-actions">
         <button class="btn btn-secondary" type="button" @click="exportJson"><AppIcon name="download" />导出 JSON</button>
@@ -134,7 +112,6 @@ onMounted(loadSettings);
 
     <div class="tab-pills" style="margin-bottom: 14px">
       <button type="button" class="tab-pill" :class="{ 'is-active': tab === 'brand' }" @click="tab = 'brand'">品牌资料与主题</button>
-      <button type="button" class="tab-pill" :class="{ 'is-active': tab === 'team' }" @click="tab = 'team'; loadTeam()">团队与角色</button>
       <button type="button" class="tab-pill" :class="{ 'is-active': tab === 'apikeys' }" @click="tab = 'apikeys'; loadKeys()">开放 API</button>
       <button type="button" class="tab-pill" :class="{ 'is-active': tab === 'audit' }" @click="tab = 'audit'; loadAudit()">审计日志</button>
     </div>
@@ -228,27 +205,6 @@ onMounted(loadSettings);
       </section>
     </div>
 
-    <section v-else-if="tab === 'team'" class="panel">
-      <div class="panel-head">
-        <h2>团队账号（配额上限 {{ brand?.quotaUsers || 10 }} 人）</h2>
-        <button class="btn btn-primary btn-sm" type="button" @click="userModal = true"><AppIcon name="plus" />新增账号</button>
-      </div>
-      <div class="table-wrap">
-        <table class="dtable">
-          <thead><tr><th>账号</th><th>姓名</th><th>角色</th><th>状态</th><th>最近登录</th></tr></thead>
-          <tbody>
-            <tr v-for="u in users" :key="u.id">
-              <td data-label="账号" class="mono">{{ u.username }}</td>
-              <td data-label="姓名">{{ u.displayName }}</td>
-              <td data-label="角色"><span class="pill neutral">{{ ROLE_LABELS[u.role as UserRole] || u.role }}</span></td>
-              <td data-label="状态"><span class="pill" :class="u.isActive ? 'ok' : 'bad'">{{ u.isActive ? '启用' : '停用' }}</span></td>
-              <td data-label="最近登录" class="mono small">{{ fmtDateTime(u.lastLoginAt) }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
     <section v-else-if="tab === 'apikeys'" class="panel panel-pad">
       <h2 class="settings-title">开放 API 密钥（ERP / MES 对接）</h2>
       <p class="help">请求 <code>/api/open/v1/*</code> 时在 Header 中携带 <code>X-API-Key</code>。</p>
@@ -291,26 +247,6 @@ onMounted(loadSettings);
       </div>
     </section>
 
-    <AppModal :open="userModal" title="新增团队账号" @close="userModal = false">
-      <div class="form-grid">
-        <div class="field"><label>登录账号 *</label><input v-model="userForm.username" type="text" /></div>
-        <div class="field"><label>初始密码 *</label><input v-model="userForm.password" type="password" /></div>
-        <div class="field"><label>姓名</label><input v-model="userForm.displayName" type="text" /></div>
-        <div class="field">
-          <label>角色</label>
-          <select v-model="userForm.role">
-            <option :value="UserRole.BRAND_ADMIN">品牌管理员</option>
-            <option :value="UserRole.BRAND_QA">生产质检员</option>
-            <option :value="UserRole.BRAND_WAREHOUSE">仓储作业员</option>
-            <option :value="UserRole.BRAND_SUPPORT">客服专员</option>
-            <option :value="UserRole.BRAND_VIEWER">只读访客</option>
-          </select>
-        </div>
-      </div>
-      <template #footer>
-        <button class="btn btn-secondary" type="button" @click="userModal = false">取消</button>
-        <button class="btn btn-primary" type="button" @click="createUser">创建账号</button>
-      </template>
-    </AppModal>
+
   </div>
 </template>

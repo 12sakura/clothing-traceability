@@ -1,14 +1,18 @@
 <script setup lang="ts">
+import BrandOverview from './BrandOverview.vue';
 import { ref, onMounted } from 'vue';
 import { apiFetch } from '@/api/client';
 import { fmtDateTime } from '@/utils/format';
 import AppIcon from '@/components/AppIcon.vue';
 
+import { useAuthStore } from '@/stores/auth';
+const auth = useAuthStore();
 const data = ref<any>(null);
 
-onMounted(async () => {
+async function load() {
   data.value = await apiFetch('/platform/stats');
-});
+}
+onMounted(load);
 </script>
 
 <template>
@@ -16,17 +20,19 @@ onMounted(async () => {
     <div class="page-head">
       <div>
         <h1>平台运营看板</h1>
-        <p>汇总全平台入驻品牌、赋码配额、扫码活跃度与风险告警。</p>
+        <p>汇总自营与入驻品牌数据。管理单个品牌请前往品牌管理。</p>
       </div>
       <div class="head-actions">
         <router-link to="/platform/applications" class="btn btn-primary"><AppIcon name="check" />入驻审核</router-link>
       </div>
     </div>
 
+    <p v-if="!auth.selfBrand" class="care">自营品牌暂不可用，请在品牌管理中检查启用状态和有效期。</p>
+
     <template v-if="data">
       <div class="kpi-grid">
-        <div class="kpi"><span class="lab">入驻品牌</span><span class="val">{{ data.brandCount }}<small>家</small></span><span class="sub">运行中 {{ data.activeBrands }} 家</span></div>
-        <div class="kpi"><span class="lab">待审入驻</span><span class="val">{{ data.pendingApps }}<small>份</small></span><span class="sub">需运营人员审核</span></div>
+        <div class="kpi"><router-link class="lab" to="/platform/brands">品牌总数 ›</router-link><span class="val">{{ data.brandCount }}<small>家</small></span><span class="sub">运行中 {{ data.activeBrands }} 家</span></div>
+        <div class="kpi"><router-link class="lab" to="/platform/applications">待审入驻 ›</router-link><span class="val">{{ data.pendingApps }}<small>份</small></span><span class="sub">需运营人员审核</span></div>
         <div class="kpi"><span class="lab">全平台赋码</span><span class="val">{{ data.totalCodes }}<small>枚</small></span><span class="sub">累计扫码 {{ data.totalScans }} 次</span></div>
         <div class="kpi"><span class="lab">异地 / 申诉</span><span class="val">{{ data.crossRegionScans }}<small>次</small></span><span class="sub">待处理申诉 {{ data.pendingAppeals }} 件</span></div>
       </div>
@@ -49,21 +55,7 @@ onMounted(async () => {
           </div>
         </section>
 
-        <section class="panel panel-tight">
-          <div class="panel-head"><h3>品牌空间概览</h3><router-link to="/platform/brands" class="row-link">管理</router-link></div>
-          <div class="panel-body">
-            <div v-if="data.topBrands?.length" class="mini-list">
-              <div v-for="b in data.topBrands" :key="b.id" class="mini-row">
-                <AppIcon name="factory" />
-                <div class="mini-main">
-                  <div class="mini-title">{{ b.name }} <span class="mono small">({{ b.codePrefix }})</span></div>
-                  <div class="mini-sub">{{ b._count?.products || 0 }} 产品 · {{ b._count?.codes || 0 }} 码 · {{ b._count?.scans || 0 }} 扫码</div>
-                </div>
-                <span class="pill" :class="b.status === 'ACTIVE' ? 'ok' : 'bad'">{{ b.status === 'ACTIVE' ? '正常' : '已停用' }}</span>
-              </div>
-            </div>
-          </div>
-        </section>
+        <BrandOverview />
       </div>
     </template>
   </div>

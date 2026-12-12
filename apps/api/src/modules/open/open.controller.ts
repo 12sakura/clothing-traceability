@@ -1,3 +1,4 @@
+import { unavailable } from '../../common/auth/brand-accounts';
 import {
   BadRequestException,
   Body,
@@ -24,7 +25,7 @@ export class OpenController {
       where: { keyHash },
       include: { brand: true },
     });
-    if (!rec || !rec.isActive || rec.brand.status !== 'ACTIVE') {
+    if (!rec || !rec.isActive || unavailable(rec.brand)) {
       throw new UnauthorizedException('API Key 无效或已停用');
     }
     await this.prisma.apiKey.update({ where: { id: rec.id }, data: { lastUsedAt: new Date() } });

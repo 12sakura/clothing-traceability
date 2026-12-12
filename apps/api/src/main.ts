@@ -47,7 +47,8 @@ async function bootstrap() {
   }
 
   const port = Number(process.env.API_PORT) || 3000;
-  await app.listen(port);
+  // 监听所有网卡，Docker 把端口映射出来之后，本机浏览器才能访问到
+  await app.listen(port, '0.0.0.0');
   console.log(`Clothing Traceability API listening on http://localhost:${port}/api`);
 }
 

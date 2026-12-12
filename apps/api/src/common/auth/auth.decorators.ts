@@ -3,6 +3,8 @@ import { UserRole } from '@prisma/client';
 
 export interface AuthUser {
   id: string;
+  sessionId: string;
+  delegated?: boolean;
   username: string;
   displayName: string;
   role: UserRole;

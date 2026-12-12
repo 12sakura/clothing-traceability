@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useAuthStore } from '@/stores/auth';
+const access = useAuthStore();
 import { ref, onMounted } from 'vue';
 import { LOGISTICS_LABELS, LogisticsType } from '@trace/shared';
 import { apiFetch, downloadWithAuth } from '@/api/client';
@@ -7,12 +9,15 @@ import { fmtDateTime } from '@/utils/format';
 import AppIcon from '@/components/AppIcon.vue';
 
 const ui = useUiStore();
-const tab = ref<'scans' | 'logistics'>('scans');
+import { useRoute } from 'vue-router';
+const path = useRoute().path;
+const tab = path === '/admin/logistics' ? 'logistics' : 'scans';
+const risks = path === '/admin/risks';
 const scans = ref<any[]>([]);
 const total = ref(0);
 const page = ref(1);
 const pageSize = 15;
-const filter = ref({ q: '', flag: '' });
+const filter = ref({ q: '', flag: risks ? 'cross' : '' });
 const logistics = ref<any[]>([]);
 
 async function loadScans() {
@@ -38,8 +43,8 @@ async function exportScansCsv() {
 }
 
 onMounted(() => {
-  loadScans();
-  loadLogistics();
+  if (tab === 'scans') loadScans();
+  else loadLogistics();
 });
 </script>
 
@@ -47,18 +52,19 @@ onMounted(() => {
   <div>
     <div class="page-head">
       <div>
-        <h1>扫码与渠道流向</h1>
+        <h1>{{ risks ? '防窜货预警' : tab === 'scans' ? '消费者扫码记录' : '出入库记录' }}</h1>
         <p>实时记录消费者扫码与异地窜货告警，追踪仓库出入库与经销商签收记录。</p>
       </div>
       <div class="head-actions">
-        <router-link to="/ops" class="btn btn-primary"><AppIcon name="scan" />手机扫码作业</router-link>
-        <button class="btn btn-secondary" type="button" @click="exportScansCsv"><AppIcon name="download" />导出 CSV</button>
+        <router-link v-if="access.canOperate && tab === 'logistics'" to="/ops" class="btn btn-primary"><AppIcon name="scan" />手机扫码作业</router-link>
+        <button v-if="access.canResolve && tab === 'scans' && !risks" class="btn btn-secondary" type="button" @click="exportScansCsv"><AppIcon name="download" />导出 CSV</button>
       </div>
     </div>
 
-    <div class="tab-pills" style="margin-bottom: 14px">
-      <button type="button" class="tab-pill" :class="{ 'is-active': tab === 'scans' }" @click="tab = 'scans'">消费者扫码日志 ({{ total }})</button>
-      <button type="button" class="tab-pill" :class="{ 'is-active': tab === 'logistics' }" @click="tab = 'logistics'; loadLogistics()">出入库流通记录 ({{ logistics.length }})</button>
+    <div class="tab-pills" style="margin-bottom:14px">
+      <router-link class="tab-pill" active-class="is-active" to="/admin/scans">消费者扫码</router-link>
+      <router-link class="tab-pill" active-class="is-active" to="/admin/risks">异地预警</router-link>
+      <router-link class="tab-pill" active-class="is-active" to="/admin/logistics">出入库记录</router-link>
     </div>
 
     <section v-if="tab === 'scans'" class="panel">
@@ -67,7 +73,7 @@ onMounted(() => {
           <label>搜索溯源码</label>
           <input v-model="filter.q" type="text" placeholder="输入溯源码" @keyup.enter="page = 1; loadScans()" />
         </div>
-        <div class="field">
+        <div v-if="!risks" class="field">
           <label>记录类型</label>
           <select v-model="filter.flag" @change="page = 1; loadScans()">
             <option value="">全部记录</option>
@@ -139,7 +145,7 @@ onMounted(() => {
           </tbody>
         </table>
       </div>
-      <div v-else class="empty-state"><h3>暂无出入库记录</h3><p>使用手机打开「手机扫码作业」即可扫码登记流向。</p></div>
+      <div v-else class="empty-state"><h3>暂无出入库记录</h3><p v-if="access.canOperate">使用手机打开「手机扫码作业」即可扫码登记流向。</p></div>
     </section>
   </div>
 </template>

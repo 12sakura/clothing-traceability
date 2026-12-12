@@ -34,6 +34,9 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-trace}:${POSTGRES_PASSWORD:-trace_secret}@postgres:5432/${POSTGRES_DB:-clothing_trace}?schema=public
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      SEED_DEMO: "false"
+      SEED_PLATFORM_ADMIN_USER: ${SEED_PLATFORM_ADMIN_USER:-platform}
+      SEED_PLATFORM_ADMIN_PASS: ${SEED_PLATFORM_ADMIN_PASS:-}
       JWT_SECRET: ${JWT_SECRET}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
       PUBLIC_BASE_URL: https://${DOMAIN}

@@ -1,0 +1,22 @@
+# 开发镜像：只装运行环境。依赖在第一次启动时装进数据卷，之后改代码不用重新打包。
+FROM node:20-alpine
+
+RUN apk add --no-cache openssl libc6-compat
+
+WORKDIR /app
+
+COPY deploy/scripts/dev-entrypoint.sh /usr/local/bin/dev-entrypoint.sh
+COPY deploy/scripts/dev-api-watch.js /usr/local/bin/dev-api-watch.js
+
+# Windows 下保存的脚本可能带 CR，Alpine 的 sh 会因此报错
+RUN sed -i 's/\r$//' /usr/local/bin/dev-entrypoint.sh /usr/local/bin/dev-api-watch.js \
+  && chmod +x /usr/local/bin/dev-entrypoint.sh
+
+# 让容器里的文件监听走轮询。Windows 共享目录不会把“文件已修改”通知传进 Linux 容器。
+ENV CHOKIDAR_USEPOLLING=true \
+    CHOKIDAR_INTERVAL=500 \
+    WATCHPACK_POLLING=true \
+    TSC_WATCHFILE=PriorityPollingInterval \
+    TSC_WATCHDIRECTORY=DynamicPriorityPolling
+
+ENTRYPOINT ["/usr/local/bin/dev-entrypoint.sh"]

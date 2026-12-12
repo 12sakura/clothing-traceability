@@ -48,3 +48,5 @@ export const BRAND_ALL_ROLES: UserRole[] = [
   UserRole.DEALER_USER,
 ];
 export const PLATFORM_ROLES: UserRole[] = [UserRole.PLATFORM_ADMIN, UserRole.PLATFORM_OPS];
+export const STAFF_ROLES = BRAND_ALL_ROLES.filter(role => role !== UserRole.DEALER_USER);
+export const CASE_ROLES: UserRole[] = [UserRole.BRAND_ADMIN, UserRole.BRAND_QA, UserRole.BRAND_SUPPORT];

@@ -19,7 +19,9 @@ export class PublicService {
     const [setting, brands] = await Promise.all([
       this.prisma.platformSetting.findUnique({ where: { id: 'default' } }),
       this.prisma.brand.findMany({
-        where: { status: 'ACTIVE' },
+        where: { status: 'ACTIVE', OR: [
+          { isSelfOperated: false }, { products: { some: { isArchived: false } } },
+        ] },
         orderBy: { createdAt: 'asc' },
         select: {
           id: true,

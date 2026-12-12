@@ -11,7 +11,7 @@ const modalOpen = ref(false);
 const active = ref<any>(null);
 const reviewNote = ref('');
 const adminUsername = ref('');
-const adminPassword = ref('Brand@2024');
+const adminPassword = ref('');
 const resultCreds = ref<any>(null);
 
 async function load() {
@@ -22,7 +22,7 @@ function openReview(a: any) {
   active.value = a;
   reviewNote.value = '';
   adminUsername.value = `${a.desiredSlug}_admin`;
-  adminPassword.value = 'Brand@2024';
+  adminPassword.value = '';
   resultCreds.value = null;
   modalOpen.value = true;
 }
@@ -41,6 +41,7 @@ async function submitReview(approve: boolean) {
     });
     if (approve && res.initialAdmin) {
       resultCreds.value = res.initialAdmin;
+      adminPassword.value = '';
       ui.toast('审核通过，已自动开通品牌空间');
     } else {
       modalOpen.value = false;
@@ -118,14 +119,14 @@ onMounted(load);
         <template v-if="active.status === 'PENDING' && !resultCreds">
           <div class="form-grid cols-2">
             <div class="field"><label>自动开通的管理员账号</label><input v-model="adminUsername" type="text" /></div>
-            <div class="field"><label>初始密码</label><input v-model="adminPassword" type="text" /></div>
+            <div class="field"><label>初始密码</label><input v-model="adminPassword" type="password" autocomplete="new-password" placeholder="至少 8 位" /></div>
           </div>
           <div class="field"><label>审核备注</label><input v-model="reviewNote" type="text" placeholder="选填" /></div>
         </template>
 
         <div v-if="resultCreds" class="care">
           <strong>品牌空间已自动开通！请将以下登录信息发给品牌方：</strong>
-          <div class="mono" style="margin-top:6px">账号：{{ resultCreds.username }} · 初始密码：{{ resultCreds.password }}</div>
+          <div class="mono" style="margin-top:6px">账号：{{ resultCreds.username }}</div>
         </div>
       </div>
 

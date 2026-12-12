@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import BatchFields from '@/components/BatchFields.vue';
+import { useAuthStore } from '@/stores/auth';
+const access = useAuthStore();
 import { ref, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { PROCESS_STAGES } from '@trace/shared';
@@ -149,7 +152,7 @@ onMounted(load);
         <p>登记工厂、产量、授权销售区域与工序节点，构成消费者可见的生产时间轴。</p>
       </div>
       <div class="head-actions">
-        <button class="btn btn-primary" type="button" @click="openCreate"><AppIcon name="plus" />新增批次</button>
+        <button v-if="access.canEdit" class="btn btn-primary" type="button" @click="openCreate"><AppIcon name="plus" />新增批次</button>
       </div>
     </div>
 
@@ -182,7 +185,7 @@ onMounted(load);
               <td data-label="工序"><span class="num">{{ b.processes?.length || 0 }} 节点</span></td>
               <td data-label="授权区域"><span class="small">{{ b.authorizedRegions?.join('、') || '未限制' }}</span></td>
               <td data-label="操作" class="actions">
-                <button class="btn btn-ghost btn-sm" type="button" @click="openEdit(b)"><AppIcon name="edit" />编辑</button>
+                <button v-if="access.canEdit" class="btn btn-ghost btn-sm" type="button" @click="openEdit(b)"><AppIcon name="edit" />编辑</button>
                 <button class="btn btn-ghost btn-sm" type="button" @click="openProcesses(b)"><AppIcon name="clock" />工序</button>
                 <button class="btn btn-ghost btn-sm" type="button" @click="router.push(`/admin/codes?batchId=${b.id}`)">
                   <AppIcon name="qr" />码 {{ b._count?.codes || 0 }}
@@ -195,32 +198,8 @@ onMounted(load);
       <div v-else class="empty-state"><h3>还没有生产批次</h3></div>
     </section>
 
-    <AppModal :open="modalOpen" :title="editingId ? '编辑批次' : '新增生产批次'" @close="modalOpen = false">
-      <div class="form-grid">
-        <div class="form-grid cols-2">
-          <div class="field"><label>批次号 <span class="req">*</span></label><input v-model="form.code" type="text" /></div>
-          <div class="field">
-            <label>关联产品 <span class="req">*</span></label>
-            <select v-model="form.productId">
-              <option v-for="p in products" :key="p.id" :value="p.id">{{ p.name }}（{{ p.styleNo }}）</option>
-            </select>
-          </div>
-        </div>
-        <div class="form-grid cols-2">
-          <div class="field"><label>生产工厂 <span class="req">*</span></label><input v-model="form.factory" type="text" /></div>
-          <div class="field"><label>工厂编号</label><input v-model="form.factoryCode" type="text" /></div>
-        </div>
-        <div class="form-grid cols-2">
-          <div class="field"><label>生产日期</label><input v-model="form.producedAt" type="date" /></div>
-          <div class="field"><label>批次数量</label><input v-model.number="form.quantity" type="number" min="1" /></div>
-        </div>
-        <div class="field">
-          <label>授权销售区域</label>
-          <input v-model="form.authorizedRegions" type="text" placeholder="如：上海 / 江苏 / 浙江" />
-          <p class="help">用于异地扫码与窜货预警判定，多个省份用斜杠或逗号分隔。</p>
-        </div>
-        <div class="field"><label>备注</label><textarea v-model="form.note" rows="2" /></div>
-      </div>
+    <AppModal v-if="access.canEdit" :open="modalOpen" :title="editingId ? '编辑批次' : '新增生产批次'" @close="modalOpen = false">
+      <BatchFields v-model="form" :products="products" />
       <template #footer>
         <button class="btn btn-secondary" type="button" @click="modalOpen = false">取消</button>
         <button class="btn btn-primary" type="button" @click="saveBatch">保存批次</button>
@@ -236,16 +215,16 @@ onMounted(load);
             <div class="tl-body">
               <div class="row-between-inline">
                 <div class="tl-stage">{{ p.stage }}</div>
-                <button class="btn btn-ghost btn-sm" type="button" @click="deleteProcess(p.id)"><AppIcon name="trash" /></button>
+                <button v-if="access.canEdit" class="btn btn-ghost btn-sm" type="button" @click="deleteProcess(p.id)"><AppIcon name="trash" /></button>
               </div>
               <div class="tl-meta">{{ p.location || '—' }}{{ p.operator ? ` · ${p.operator}` : '' }}</div>
               <div v-if="p.note" class="tl-note">{{ p.note }}</div>
             </div>
           </div>
         </div>
-        <div v-else class="chart-empty">还没有工序节点，请在下方添加。</div>
-        <hr class="rule" />
-        <div class="form-grid">
+        <div v-else class="chart-empty">暂无工序记录。</div>
+        <hr v-if="access.canEdit" class="rule" />
+        <div v-if="access.canEdit" class="form-grid">
           <div class="form-grid cols-2">
             <div class="field">
               <label>工序阶段</label>
